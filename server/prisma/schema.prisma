@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int          @id @default(autoincrement())
+  username     String       @unique @db.VarChar(50)
+  password     String       @db.VarChar(255)
+  fullName     String       @map("full_name") @db.VarChar(100)
+  email        String?      @unique @db.VarChar(100)
+  phone        String?      @db.VarChar(20)
+  role         String       @default("cashier") @db.VarChar(20)
+  isActive     Boolean      @default(true) @map("is_active")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+  invoices     Invoice[]
+  holdingSales HoldingSale[]
+
+  @@map("users")
+}
+
+model Product {
+  id             Int                   @id @default(autoincrement())
+  itemNumber     String                @unique @map("item_number") @db.VarChar(50)
+  barcode        String?               @unique @db.VarChar(100)
+  name           String                @db.VarChar(200)
+  category       String                @db.VarChar(100)
+  brand          String                @db.VarChar(100)
+  sellingPrice   Float                 @map("selling_price")
+  discountPrice  Float?                @map("discount_price")
+  costPrice      Float                 @map("cost_price")
+  stockQuantity  Int                   @default(0) @map("stock_quantity")
+  reorderLevel   Int                   @default(5) @map("reorder_level")
+  image          String?               @db.VarChar(255)
+  description    String?               @db.Text
+  status         String                @default("available") @db.VarChar(20)
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+  invoiceItems   InvoiceItem[]
+  inventoryTxns  InventoryTransaction[]
+
+  @@map("products")
+}
+
+model Customer {
+  id            Int       @id @default(autoincrement())
+  name          String    @db.VarChar(200)
+  phone         String?   @db.VarChar(20)
+  address       String?   @db.Text
+  email         String?   @db.VarChar(100)
+  loyaltyPoints Int       @default(0) @map("loyalty_points")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  invoices      Invoice[]
+
+  @@map("customers")
+}
+
+model Invoice {
+  id            Int             @id @default(autoincrement())
+  invoiceNumber String          @unique @map("invoice_number") @db.VarChar(50)
+  userId        Int             @map("user_id")
+  customerId    Int?            @map("customer_id")
+  subtotal      Float
+  discount      Float           @default(0)
+  tax           Float           @default(0)
+  grandTotal    Float           @map("grand_total")
+  cashReceived  Float?          @map("cash_received")
+  balance       Float?
+  paymentMethod String?         @map("payment_method") @db.VarChar(50)
+  notes         String?         @db.Text
+  status        String          @default("completed") @db.VarChar(20)
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+  user          User            @relation(fields: [userId], references: [id])
+  customer      Customer?       @relation(fields: [customerId], references: [id])
+  items         InvoiceItem[]
+  revenueLogs   RevenueLog[]
+
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          Int       @id @default(autoincrement())
+  invoiceId   Int       @map("invoice_id")
+  productId   Int       @map("product_id")
+  productName String    @map("product_name") @db.VarChar(200)
+  quantity    Int       @default(1)
+  unitPrice   Float     @map("unit_price")
+  discount    Float     @default(0)
+  totalPrice  Float     @map("total_price")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id])
+
+  @@map("invoice_items")
+}
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String    @unique @db.VarChar(100)
+  description String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("categories")
+}
+
+model RevenueLog {
+  id          Int       @id @default(autoincrement())
+  date        DateTime  @map("date")
+  amount      Float
+  type        String    @db.VarChar(50)
+  invoiceId   Int?      @map("invoice_id")
+  description String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  invoice     Invoice?  @relation(fields: [invoiceId], references: [id])
+
+  @@map("revenue_logs")
+}
+
+model InventoryTransaction {
+  id        Int       @id @default(autoincrement())
+  productId Int       @map("product_id")
+  type      String    @db.VarChar(20)
+  quantity  Int
+  reference String?   @db.VarChar(100)
+  notes     String?   @db.Text
+  createdAt DateTime  @default(now()) @map("created_at")
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@map("inventory_transactions")
+}
+
+model HoldingSale {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @map("user_id")
+  invoiceNumber String    @unique @map("invoice_number") @db.VarChar(50)
+  customerName  String?   @map("customer_name") @db.VarChar(200)
+  items         String    @db.Text
+  subtotal      Float
+  discount      Float     @default(0)
+  tax           Float     @default(0)
+  grandTotal    Float     @map("grand_total")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@map("holding_sales")
+}
