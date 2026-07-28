@@ -3,152 +3,134 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
 model User {
   id           Int          @id @default(autoincrement())
-  username     String       @unique @db.VarChar(50)
-  password     String       @db.VarChar(255)
-  fullName     String       @map("full_name") @db.VarChar(100)
-  email        String?      @unique @db.VarChar(100)
-  phone        String?      @db.VarChar(20)
-  role         String       @default("cashier") @db.VarChar(20)
-  isActive     Boolean      @default(true) @map("is_active")
-  createdAt    DateTime     @default(now()) @map("created_at")
-  updatedAt    DateTime     @updatedAt @map("updated_at")
+  username     String       @unique
+  password     String
+  fullName     String
+  email        String?      @unique
+  phone        String?
+  role         String       @default("cashier")
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
   invoices     Invoice[]
   holdingSales HoldingSale[]
-
-  @@map("users")
 }
 
 model Product {
   id             Int                   @id @default(autoincrement())
-  itemNumber     String                @unique @map("item_number") @db.VarChar(50)
-  barcode        String?               @unique @db.VarChar(100)
-  name           String                @db.VarChar(200)
-  category       String                @db.VarChar(100)
-  brand          String                @db.VarChar(100)
-  sellingPrice   Float                 @map("selling_price")
-  discountPrice  Float?                @map("discount_price")
-  costPrice      Float                 @map("cost_price")
-  stockQuantity  Int                   @default(0) @map("stock_quantity")
-  reorderLevel   Int                   @default(5) @map("reorder_level")
-  image          String?               @db.VarChar(255)
-  description    String?               @db.Text
-  status         String                @default("available") @db.VarChar(20)
-  createdAt      DateTime              @default(now()) @map("created_at")
-  updatedAt      DateTime              @updatedAt @map("updated_at")
+  itemNumber     String                @unique
+  barcode        String?               @unique
+  name           String
+  category       String
+  brand          String
+  sellingPrice   Float
+  discountPrice  Float?
+  costPrice      Float
+  stockQuantity  Int                   @default(0)
+  reorderLevel   Int                   @default(5)
+  image          String?
+  description    String?
+  status         String                @default("available")
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
   invoiceItems   InvoiceItem[]
   inventoryTxns  InventoryTransaction[]
-
-  @@map("products")
 }
 
 model Customer {
   id            Int       @id @default(autoincrement())
-  name          String    @db.VarChar(200)
-  phone         String?   @db.VarChar(20)
-  address       String?   @db.Text
-  email         String?   @db.VarChar(100)
-  loyaltyPoints Int       @default(0) @map("loyalty_points")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  name          String
+  phone         String?
+  address       String?
+  email         String?
+  loyaltyPoints Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
   invoices      Invoice[]
-
-  @@map("customers")
 }
 
 model Invoice {
   id            Int             @id @default(autoincrement())
-  invoiceNumber String          @unique @map("invoice_number") @db.VarChar(50)
-  userId        Int             @map("user_id")
-  customerId    Int?            @map("customer_id")
+  invoiceNumber String          @unique
+  userId        Int
+  customerId    Int?
   subtotal      Float
   discount      Float           @default(0)
   tax           Float           @default(0)
-  grandTotal    Float           @map("grand_total")
-  cashReceived  Float?          @map("cash_received")
+  grandTotal    Float
+  cashReceived  Float?
   balance       Float?
-  paymentMethod String?         @map("payment_method") @db.VarChar(50)
-  notes         String?         @db.Text
-  status        String          @default("completed") @db.VarChar(20)
-  createdAt     DateTime        @default(now()) @map("created_at")
-  updatedAt     DateTime        @updatedAt @map("updated_at")
+  paymentMethod String?
+  notes         String?
+  status        String          @default("completed")
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
   user          User            @relation(fields: [userId], references: [id])
   customer      Customer?       @relation(fields: [customerId], references: [id])
   items         InvoiceItem[]
   revenueLogs   RevenueLog[]
-
-  @@map("invoices")
 }
 
 model InvoiceItem {
   id          Int       @id @default(autoincrement())
-  invoiceId   Int       @map("invoice_id")
-  productId   Int       @map("product_id")
-  productName String    @map("product_name") @db.VarChar(200)
+  invoiceId   Int
+  productId   Int
+  productName String
   quantity    Int       @default(1)
-  unitPrice   Float     @map("unit_price")
+  unitPrice   Float
   discount    Float     @default(0)
-  totalPrice  Float     @map("total_price")
-  createdAt   DateTime  @default(now()) @map("created_at")
+  totalPrice  Float
+  createdAt   DateTime  @default(now())
   invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   product     Product   @relation(fields: [productId], references: [id])
-
-  @@map("invoice_items")
 }
 
 model Category {
   id          Int       @id @default(autoincrement())
-  name        String    @unique @db.VarChar(100)
-  description String?   @db.Text
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-
-  @@map("categories")
+  name        String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 model RevenueLog {
   id          Int       @id @default(autoincrement())
-  date        DateTime  @map("date")
+  date        DateTime
   amount      Float
-  type        String    @db.VarChar(50)
-  invoiceId   Int?      @map("invoice_id")
-  description String?   @db.Text
-  createdAt   DateTime  @default(now()) @map("created_at")
+  type        String
+  invoiceId   Int?
+  description String?
+  createdAt   DateTime  @default(now())
   invoice     Invoice?  @relation(fields: [invoiceId], references: [id])
-
-  @@map("revenue_logs")
 }
 
 model InventoryTransaction {
   id        Int       @id @default(autoincrement())
-  productId Int       @map("product_id")
-  type      String    @db.VarChar(20)
+  productId Int
+  type      String
   quantity  Int
-  reference String?   @db.VarChar(100)
-  notes     String?   @db.Text
-  createdAt DateTime  @default(now()) @map("created_at")
+  reference String?
+  notes     String?
+  createdAt DateTime  @default(now())
   product   Product   @relation(fields: [productId], references: [id])
-
-  @@map("inventory_transactions")
 }
 
 model HoldingSale {
   id            Int       @id @default(autoincrement())
-  userId        Int       @map("user_id")
-  invoiceNumber String    @unique @map("invoice_number") @db.VarChar(50)
-  customerName  String?   @map("customer_name") @db.VarChar(200)
-  items         String    @db.Text
+  userId        Int
+  invoiceNumber String    @unique
+  customerName  String?
+  items         String
   subtotal      Float
   discount      Float     @default(0)
   tax           Float     @default(0)
-  grandTotal    Float     @map("grand_total")
-  createdAt     DateTime  @default(now()) @map("created_at")
+  grandTotal    Float
+  createdAt     DateTime  @default(now())
   user          User      @relation(fields: [userId], references: [id])
-
-  @@map("holding_sales")
 }
