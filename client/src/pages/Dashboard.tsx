@@ -57,10 +57,10 @@ export default function Dashboard() {
   }
 
   const cards = [
-    { label: "Today's Sales", value: stats?.todaySales || 0, icon: DollarSign, color: 'text-green-600', bg: 'bg-green-50' },
-    { label: 'Monthly Revenue', value: stats?.monthlyRevenue || 0, icon: TrendingUp, color: 'text-blue-600', bg: 'bg-blue-50' },
-    { label: 'Total Products', value: stats?.totalProducts || 0, icon: Package, color: 'text-purple-600', bg: 'bg-purple-50' },
-    { label: 'Total Invoices', value: stats?.totalInvoices || 0, icon: FileText, color: 'text-orange-600', bg: 'bg-orange-50' },
+    { label: "Today's Sales", value: stats?.todaySales || 0, icon: DollarSign, color: 'text-green-600', bg: 'bg-green-50', isCurrency: true },
+    { label: 'Monthly Revenue', value: stats?.monthlyRevenue || 0, icon: TrendingUp, color: 'text-blue-600', bg: 'bg-blue-50', isCurrency: true },
+    { label: 'Total Products', value: stats?.totalProducts || 0, icon: Package, color: 'text-purple-600', bg: 'bg-purple-50', isCurrency: false },
+    { label: 'Total Invoices', value: stats?.totalInvoices || 0, icon: FileText, color: 'text-orange-600', bg: 'bg-orange-50', isCurrency: false },
   ]
 
   const pieData = bestSelling.slice(0, 6).map((item: any) => ({
@@ -96,7 +96,7 @@ export default function Dashboard() {
                 </div>
               </div>
               <p className="text-sm text-gray-500">{card.label}</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{formatCurrency(card.value)}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{card.isCurrency ? formatCurrency(card.value) : card.value.toLocaleString()}</p>
             </div>
           )
         })}
