@@ -303,7 +303,7 @@ export default function POSPage() {
                   product.stockQuantity === 0 ? 'opacity-50' : ''
                 }`}
               >
-                <div className="w-full aspect-square bg-gray-50 dark:bg-gray-800 rounded-lg mb-2 flex items-center justify-center overflow-hidden">
+                <div className="w-full aspect-square bg-gray-50 dark:bg-gray-900 rounded-lg mb-2 flex items-center justify-center overflow-hidden">
                   {product.image ? (
                     <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
                   ) : (
@@ -362,7 +362,7 @@ export default function POSPage() {
               </div>
             ) : (
               cart.map((item, index) => (
-                <div key={item.productId} className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+                <div key={item.productId} className="bg-gray-50 dark:bg-[#0a0a0a] rounded-lg p-3">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-xs text-gray-400 w-5">{index + 1}</span>
@@ -375,17 +375,17 @@ export default function POSPage() {
 
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1">
-                      <button onClick={() => updateQuantity(item.productId, item.quantity - 1)} className="w-7 h-7 rounded-md bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center hover:bg-gray-100">
+                      <button onClick={() => updateQuantity(item.productId, item.quantity - 1)} className="w-7 h-7 rounded-md bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-[#1a1a1a]">
                         <Minus className="w-3 h-3" />
                       </button>
                       <input
                         type="number"
                         value={item.quantity}
                         onChange={(e) => updateQuantity(item.productId, parseInt(e.target.value) || 1)}
-                        className="w-12 h-7 text-center text-sm border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700"
+                        className="w-12 h-7 text-center text-sm border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-[#111111]"
                         min="1"
                       />
-                      <button onClick={() => item.quantity < item.stockQuantity ? updateQuantity(item.productId, item.quantity + 1) : toast.error('Insufficient stock')} className="w-7 h-7 rounded-md bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center hover:bg-gray-100">
+                      <button onClick={() => item.quantity < item.stockQuantity ? updateQuantity(item.productId, item.quantity + 1) : toast.error('Insufficient stock')} className="w-7 h-7 rounded-md bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-[#1a1a1a]">
                         <Plus className="w-3 h-3" />
                       </button>
                     </div>
@@ -403,7 +403,7 @@ export default function POSPage() {
                       value={item.discount}
                       onChange={(e) => updateDiscount(item.productId, parseFloat(e.target.value) || 0)}
                       placeholder="Discount"
-                      className="w-20 h-6 text-xs border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 px-1"
+                      className="w-20 h-6 text-xs border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-[#111111] px-1"
                       min="0"
                     />
                   </div>
@@ -436,7 +436,7 @@ export default function POSPage() {
                   type="number"
                   value={discount}
                   onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
-                  className="w-20 text-right text-sm border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 px-1"
+                  className="w-20 text-right text-sm border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-[#111111] px-1"
                   min="0"
                 />
               </div>
@@ -446,7 +446,7 @@ export default function POSPage() {
                   type="number"
                   value={tax}
                   onChange={(e) => setTax(parseFloat(e.target.value) || 0)}
-                  className="w-20 text-right text-sm border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-700 px-1"
+                  className="w-20 text-right text-sm border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-[#111111] px-1"
                   min="0"
                 />
               </div>
@@ -469,7 +469,7 @@ export default function POSPage() {
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="appearance-none bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg pl-8 pr-8 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer hover:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all w-[120px]"
+                    className="appearance-none bg-white dark:bg-[#111111] border border-gray-200 dark:border-gray-700 rounded-lg pl-8 pr-8 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer hover:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all w-[120px]"
                   >
                     <option value="cash">Cash</option>
                     <option value="card">Card</option>
@@ -521,7 +521,7 @@ export default function POSPage() {
       {/* Held Sales Modal */}
       {showHeld && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] overflow-y-auto p-6">
+          <div className="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] overflow-y-auto p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Held Sales</h3>
               <button onClick={() => setShowHeld(false)} className="text-gray-500 hover:text-gray-700"><X className="w-5 h-5" /></button>
@@ -531,7 +531,7 @@ export default function POSPage() {
             ) : (
               <div className="space-y-3">
                 {heldSales.map((sale) => (
-                  <div key={sale.id} className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 flex items-center justify-between">
+                  <div key={sale.id} className="bg-gray-50 dark:bg-[#111111] rounded-lg p-4 flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-white">{sale.invoiceNumber}</p>
                       <p className="text-xs text-gray-500">{formatDateTime(sale.createdAt)}</p>

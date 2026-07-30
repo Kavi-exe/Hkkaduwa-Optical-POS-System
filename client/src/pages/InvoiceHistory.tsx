@@ -123,7 +123,7 @@ export default function InvoiceHistory() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Invoice History</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-800">Invoice History</h1>
           <p className="text-sm text-gray-500 mt-1">View and manage all invoices</p>
         </div>
         <button onClick={() => setShowFilter(!showFilter)} className="btn-secondary">
@@ -175,7 +175,7 @@ export default function InvoiceHistory() {
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="font-mono font-bold text-gray-900 dark:text-white">{invoice.invoiceNumber}</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-gray-800">{invoice.invoiceNumber}</span>
                       <Badge variant={invoice.status === 'completed' ? 'success' : invoice.status === 'refunded' ? 'warning' : 'default'}>{invoice.status}</Badge>
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
@@ -187,7 +187,7 @@ export default function InvoiceHistory() {
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <p className="text-lg font-bold text-gray-900 dark:text-white">{formatCurrency(invoice.grandTotal)}</p>
+                      <p className="text-lg font-bold text-gray-900 dark:text-gray-800">{formatCurrency(invoice.grandTotal)}</p>
                       {invoice.discount > 0 && <p className="text-xs text-green-600">-{formatCurrency(invoice.discount)} discount</p>}
                     </div>
                     <div className="flex gap-1">

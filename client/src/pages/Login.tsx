@@ -38,7 +38,7 @@ export default function LoginPage() {
           <p className="text-sm text-gray-500 mt-1">Point of Sale System</p>
         </div>
 
-        <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-gray-950/50 p-8">
+        <div className="bg-white dark:bg-[#0a0a0a] rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-gray-950/50 p-8">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Username</label>
@@ -83,7 +83,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+          <div className="mt-6 p-4 bg-gray-50 dark:bg-[#111111] rounded-lg">
             <p className="text-xs font-medium text-gray-500 uppercase mb-2">Demo Credentials</p>
             <div className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
               <p><span className="font-medium">Admin:</span> admin / admin123</p>

@@ -134,7 +134,7 @@ export default function ProductsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Products</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-800">Products</h1>
           <p className="text-sm text-gray-500 mt-1">Manage your inventory</p>
         </div>
         <button onClick={openAdd} className="btn-primary">
@@ -182,7 +182,7 @@ export default function ProductsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {products.map((product) => (
               <div key={product.id} className="card overflow-hidden hover:shadow-md transition-shadow">
-                <div className="h-40 bg-gray-50 dark:bg-gray-800 flex items-center justify-center overflow-hidden">
+                <div className="h-40 bg-gray-50 dark:bg-[#0a0a0a] flex items-center justify-center overflow-hidden">
                   {product.image ? (
                     <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
                   ) : (
@@ -191,7 +191,7 @@ export default function ProductsPage() {
                 </div>
                 <div className="p-4">
                   <div className="flex items-start justify-between mb-1">
-                    <h3 className="font-semibold text-gray-900 dark:text-white text-sm truncate">{product.name}</h3>
+                    <h3 className="font-semibold text-gray-900 dark:text-gray-800 text-sm truncate">{product.name}</h3>
                     <Badge variant={product.status === 'available' ? 'success' : 'danger'}>
                       {product.status === 'available' ? 'In Stock' : 'Out of Stock'}
                     </Badge>

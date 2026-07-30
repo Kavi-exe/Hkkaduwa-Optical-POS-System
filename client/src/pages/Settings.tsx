@@ -135,7 +135,7 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Settings</h1>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-800">Settings</h1>
         <p className="text-sm text-gray-500 mt-1">Manage your account and system settings</p>
       </div>
 
@@ -152,7 +152,7 @@ export default function Settings() {
       {tab === 'profile' && (
         <div className="max-w-md">
           <div className="card p-6">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Change Password</h3>
+            <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Change Password</h3>
             <form onSubmit={handlePasswordChange} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
@@ -188,7 +188,7 @@ export default function Settings() {
                     <span className="text-sm font-bold text-primary-600">{u.fullName?.charAt(0)?.toUpperCase()}</span>
                   </div>
                   <div>
-                    <p className="font-medium text-gray-900 dark:text-white">{u.fullName}</p>
+                    <p className="font-medium text-gray-900 dark:text-gray-800">{u.fullName}</p>
                     <p className="text-xs text-gray-500">@{u.username} | {u.role}</p>
                     {u.email && <p className="text-xs text-gray-400">{u.email}</p>}
                   </div>
@@ -217,7 +217,7 @@ export default function Settings() {
           <div className="space-y-2">
             {categories.map((cat) => (
               <div key={cat.id} className="card p-3 flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-900 dark:text-white">{cat.name}</span>
+                <span className="text-sm font-medium text-gray-900 dark:text-gray-800">{cat.name}</span>
                 <button onClick={() => handleDeleteCategory(cat.id)} className="text-red-400 hover:text-red-600 p-1"><X className="w-4 h-4" /></button>
               </div>
             ))}

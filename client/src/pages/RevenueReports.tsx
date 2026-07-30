@@ -95,7 +95,7 @@ export default function RevenueReports() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Reports & Analytics</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-800">Reports & Analytics</h1>
           <p className="text-sm text-gray-500 mt-1">Revenue, profit, and inventory insights</p>
         </div>
       </div>
@@ -119,7 +119,7 @@ export default function RevenueReports() {
                     <div className={`p-2.5 rounded-lg ${card.bg}`}><Icon className={`w-5 h-5 ${card.color}`} /></div>
                   </div>
                   <p className="text-sm text-gray-500">{card.label}</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{formatCurrency(card.value)}</p>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-800 mt-1">{formatCurrency(card.value)}</p>
                 </div>
               )
             })}
@@ -127,7 +127,7 @@ export default function RevenueReports() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="card p-6">
-              <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Daily Sales (Last 7 Days)</h3>
+              <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Daily Sales (Last 7 Days)</h3>
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={dailySales}>
@@ -142,7 +142,7 @@ export default function RevenueReports() {
             </div>
 
             <div className="card p-6">
-              <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Monthly Revenue</h3>
+              <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Monthly Revenue</h3>
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={monthlyRevenue}>
@@ -157,7 +157,7 @@ export default function RevenueReports() {
             </div>
 
             <div className="card p-6">
-              <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Best Selling Products</h3>
+              <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Best Selling Products</h3>
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -174,16 +174,16 @@ export default function RevenueReports() {
             </div>
 
             <div className="card p-6">
-              <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Top Revenue Products</h3>
+              <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Top Revenue Products</h3>
               <div className="space-y-3">
                 {bestSelling.slice(0, 8).map((item: any, index: number) => (
                   <div key={item.productId} className="flex items-center gap-3">
                     <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white" style={{ backgroundColor: COLORS[index % COLORS.length] }}>{index + 1}</div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{item.product?.name || 'Unknown'}</p>
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-800 truncate">{item.product?.name || 'Unknown'}</p>
                       <p className="text-xs text-gray-500">Sold: {item._sum?.quantity || 0}</p>
                     </div>
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white">{formatCurrency(item._sum?.totalPrice || 0)}</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-gray-800">{formatCurrency(item._sum?.totalPrice || 0)}</p>
                   </div>
                 ))}
               </div>
@@ -214,7 +214,7 @@ export default function RevenueReports() {
           </div>
 
           <div className="card p-6">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Product Profit Breakdown</h3>
+            <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Product Profit Breakdown</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -229,7 +229,7 @@ export default function RevenueReports() {
                 <tbody>
                   {profitData.productProfits?.map((p: any, i: number) => (
                     <tr key={i} className="border-b border-gray-100">
-                      <td className="py-2 text-gray-900 dark:text-white">{p.name}</td>
+                      <td className="py-2 text-gray-900 dark:text-gray-800">{p.name}</td>
                       <td className="text-right py-2">{p.quantity}</td>
                       <td className="text-right py-2">{formatCurrency(p.revenue)}</td>
                       <td className="text-right py-2">{formatCurrency(p.cost)}</td>
@@ -253,7 +253,7 @@ export default function RevenueReports() {
           </div>
 
           <div className="card p-6">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Inventory Status</h3>
+            <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Inventory Status</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -269,7 +269,7 @@ export default function RevenueReports() {
                 <tbody>
                   {inventoryReport.products.map((p: any) => (
                     <tr key={p.id} className="border-b border-gray-100">
-                      <td className="py-2 text-gray-900 dark:text-white">{p.name}</td>
+                      <td className="py-2 text-gray-900 dark:text-gray-800">{p.name}</td>
                       <td className="py-2 text-gray-500">{p.itemNumber}</td>
                       <td className={`text-right py-2 ${p.stockQuantity <= p.reorderLevel ? 'text-red-600 font-medium' : ''}`}>{p.stockQuantity}</td>
                       <td className="text-right py-2">{p.reorderLevel}</td>

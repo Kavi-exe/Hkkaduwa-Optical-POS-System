@@ -73,7 +73,7 @@ export default function Dashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Dashboard</h1>
-          <p className="text-sm text-gray-500 mt-1">Overview of your optical shop</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Overview of your optical shop</p>
         </div>
         <div className="flex gap-2">
           {stats && stats.lowStockItems > 0 && (
@@ -185,15 +185,15 @@ export default function Dashboard() {
           </div>
           <div className="space-y-3">
             {stats?.recentSales?.length ? stats.recentSales.map((sale: any) => (
-              <div key={sale.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800">
-                <div className="w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-lg flex items-center justify-center text-xs text-gray-500 font-medium">
+              <div key={sale.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-[#111111]">
+                  <div className="w-10 h-10 bg-gray-100 dark:bg-[#111111] rounded-lg flex items-center justify-center text-xs text-gray-500 font-medium">
                   {sale.name.charAt(0)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{sale.name}</p>
                   <p className="text-xs text-gray-500">x{sale.quantity}</p>
                 </div>
-                <p className="text-sm font-semibold text-gray-900 dark:text-white">{formatCurrency(sale.price)}</p>
+                  <p className="text-sm font-semibold text-gray-900 dark:text-white">{formatCurrency(sale.price)}</p>
               </div>
             )) : (
               <p className="text-sm text-gray-500 text-center py-4">No recent sales</p>
