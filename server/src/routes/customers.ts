@@ -1,50 +1,48 @@
 import { Router, Response } from 'express';
 import prisma from '../utils/prisma';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { validate } from '../middleware/validate';
+import { asyncHandler, ApiError } from '../utils/errors';
+import { parsePagination, paginationMeta } from '../utils/pagination';
+import { createCustomerSchema, updateCustomerSchema } from '../utils/schemas';
+import { logAudit } from '../middleware/audit';
 
 export const customerRouter = Router();
 
 customerRouter.use(authenticate);
 
-customerRouter.get('/', async (req: AuthRequest, res: Response) => {
-  try {
-    const { search, page = '1', limit = '50' } = req.query;
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
-    const take = parseInt(limit as string);
+customerRouter.get(
+  '/',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { search } = req.query;
+    const pagination = parsePagination(req.query as Record<string, unknown>);
 
-    const where: any = {};
-    if (search) {
-      where.OR = [
-        { name: { contains: search as string } },
-        { phone: { contains: search as string } },
-      ];
+    const where: Record<string, unknown> = { storeId: req.user!.storeId };
+    if (search && typeof search === 'string') {
+      where.OR = [{ name: { contains: search } }, { phone: { contains: search } }];
     }
 
     const [customers, total] = await Promise.all([
       prisma.customer.findMany({
         where,
-        skip,
-        take,
+        skip: pagination.skip,
+        take: pagination.take,
         orderBy: { updatedAt: 'desc' },
         include: { _count: { select: { invoices: true } } },
       }),
       prisma.customer.count({ where }),
     ]);
 
-    res.json({
-      customers,
-      pagination: { total, page: parseInt(page as string), limit: take, totalPages: Math.ceil(total / take) },
-    });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch customers' });
-  }
-});
+    res.json({ customers, pagination: paginationMeta(pagination, total) });
+  })
+);
 
-customerRouter.get('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const customer = await prisma.customer.findUnique({
-      where: { id },
+customerRouter.get(
+  '/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const customer = await prisma.customer.findFirst({
+      where: { id, storeId: req.user!.storeId },
       include: {
         invoices: {
           take: 10,
@@ -53,58 +51,76 @@ customerRouter.get('/:id', async (req: AuthRequest, res: Response) => {
         },
       },
     });
-
-    if (!customer) return res.status(404).json({ error: 'Customer not found' });
+    if (!customer) throw new ApiError(404, 'Customer not found');
     res.json(customer);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch customer' });
-  }
-});
+  })
+);
 
-customerRouter.post('/', async (req: AuthRequest, res: Response) => {
-  try {
-    const { name, phone, address, email } = req.body;
-
-    if (!name) return res.status(400).json({ error: 'Customer name is required' });
-
+customerRouter.post(
+  '/',
+  validate(createCustomerSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const data = req.body;
     const customer = await prisma.customer.create({
-      data: { name, phone, address, email },
+      data: {
+        storeId: req.user!.storeId,
+        name: data.name,
+        phone: data.phone ?? null,
+        address: data.address ?? null,
+        email: data.email || null,
+      },
     });
 
-    res.status(201).json(customer);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to create customer' });
-  }
-});
+    await logAudit({ storeId: req.user!.storeId, userId: req.user!.id, action: 'customer.create', entityType: 'customer', entityId: customer.id, details: { name: customer.name } });
 
-customerRouter.put('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const { name, phone, address, email, loyaltyPoints } = req.body;
+    res.status(201).json(customer);
+  })
+);
+
+customerRouter.put(
+  '/:id',
+  validate(updateCustomerSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
+    const data = req.body;
+
+    const existing = await prisma.customer.findFirst({ where: { id, storeId } });
+    if (!existing) throw new ApiError(404, 'Customer not found');
 
     const customer = await prisma.customer.update({
       where: { id },
       data: {
-        ...(name && { name }),
-        ...(phone !== undefined && { phone }),
-        ...(address !== undefined && { address }),
-        ...(email !== undefined && { email }),
-        ...(loyaltyPoints !== undefined && { loyaltyPoints }),
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.phone !== undefined && { phone: data.phone ?? null }),
+        ...(data.address !== undefined && { address: data.address ?? null }),
+        ...(data.email !== undefined && { email: data.email || null }),
       },
     });
 
-    res.json(customer);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to update customer' });
-  }
-});
+    await logAudit({ storeId, userId: req.user!.id, action: 'customer.update', entityType: 'customer', entityId: id, details: { name: customer.name } });
 
-customerRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
+    res.json(customer);
+  })
+);
+
+customerRouter.delete(
+  '/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
+
+    const existing = await prisma.customer.findFirst({ where: { id, storeId } });
+    if (!existing) throw new ApiError(404, 'Customer not found');
+
+    const invoiceCount = await prisma.invoice.count({ where: { customerId: id } });
+    if (invoiceCount > 0) {
+      throw new ApiError(400, 'Cannot delete a customer with invoice history.');
+    }
+
     await prisma.customer.delete({ where: { id } });
-    res.json({ message: 'Customer deleted' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete customer' });
-  }
-});
+    await logAudit({ storeId, userId: req.user!.id, action: 'customer.delete', entityType: 'customer', entityId: id, details: { name: existing.name } });
+
+    res.json({ message: 'Customer deleted.' });
+  })
+);

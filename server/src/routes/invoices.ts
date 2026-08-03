@@ -1,38 +1,53 @@
 import { Router, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../utils/prisma';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, authorize, AuthRequest } from '../middleware/auth';
+import { validate } from '../middleware/validate';
+import { asyncHandler, ApiError } from '../utils/errors';
+import { parsePagination, paginationMeta } from '../utils/pagination';
+import { createInvoiceSchema } from '../utils/schemas';
+import { round2 } from '../utils/money';
 import { generateInvoiceNumber } from '../utils/invoiceNumber';
+import { logAudit } from '../middleware/audit';
 
 export const invoiceRouter = Router();
 
 invoiceRouter.use(authenticate);
 
-invoiceRouter.get('/', async (req: AuthRequest, res: Response) => {
-  try {
-    const {
-      search, status, startDate, endDate,
-      page = '1', limit = '20',
-    } = req.query;
+/** Set a product's status from its current stock level. */
+async function syncProductStatus(tx: Prisma.TransactionClient, productId: number) {
+  const product = await tx.product.findUnique({ where: { id: productId }, select: { id: true, stockQuantity: true, status: true } });
+  if (!product) return;
+  const nextStatus = product.stockQuantity > 0 ? 'available' : 'out_of_stock';
+  if (nextStatus !== product.status) {
+    await tx.product.update({ where: { id: productId }, data: { status: nextStatus } });
+  }
+}
 
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
-    const take = parseInt(limit as string);
+function invoiceWhere(req: AuthRequest) {
+  return { storeId: req.user!.storeId } as const;
+}
 
-    const where: any = {};
+invoiceRouter.get(
+  '/',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { search, status, startDate, endDate } = req.query;
+    const pagination = parsePagination(req.query as Record<string, unknown>);
 
-    if (search) {
+    const where: Prisma.InvoiceWhereInput = { ...invoiceWhere(req) };
+    if (search && typeof search === 'string') {
       where.OR = [
-        { invoiceNumber: { contains: search as string } },
-        { customer: { name: { contains: search as string } } },
+        { invoiceNumber: { contains: search } },
+        { customer: { name: { contains: search } } },
       ];
     }
-    if (status) where.status = status;
-
+    if (status) where.status = String(status);
     if (startDate || endDate) {
-      where.createdAt = {};
-      if (startDate) where.createdAt.gte = new Date(startDate as string);
-      if (endDate) where.createdAt.lte = new Date(endDate as string + 'T23:59:59.999Z');
+      const range: Prisma.DateTimeFilter = {};
+      if (startDate && typeof startDate === 'string') range.gte = new Date(startDate);
+      if (endDate && typeof endDate === 'string') range.lte = new Date(`${endDate}T23:59:59.999Z`);
+      where.createdAt = range;
     }
-
     const [invoices, total] = await Promise.all([
       prisma.invoice.findMany({
         where,
@@ -41,101 +56,101 @@ invoiceRouter.get('/', async (req: AuthRequest, res: Response) => {
           customer: { select: { name: true, phone: true } },
           items: true,
         },
-        skip,
-        take,
+        skip: pagination.skip,
+        take: pagination.take,
         orderBy: { createdAt: 'desc' },
       }),
       prisma.invoice.count({ where }),
     ]);
 
-    res.json({
-      invoices,
-      pagination: {
-        total,
-        page: parseInt(page as string),
-        limit: take,
-        totalPages: Math.ceil(total / take),
-      },
-    });
-  } catch (error) {
-    console.error('Invoices fetch error:', error);
-    res.status(500).json({ error: 'Failed to fetch invoices' });
-  }
-});
+    res.json({ invoices, pagination: paginationMeta(pagination, total) });
+  })
+);
 
-invoiceRouter.get('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const invoice = await prisma.invoice.findUnique({
-      where: { id },
+invoiceRouter.get(
+  '/number/:invoiceNumber',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const invoice = await prisma.invoice.findFirst({
+      where: { ...invoiceWhere(req), invoiceNumber: req.params.invoiceNumber },
       include: {
         user: { select: { fullName: true, username: true } },
         customer: true,
         items: { include: { product: true } },
       },
     });
-
-    if (!invoice) {
-      return res.status(404).json({ error: 'Invoice not found' });
-    }
-
+    if (!invoice) throw new ApiError(404, 'Invoice not found');
     res.json(invoice);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch invoice' });
-  }
-});
+  })
+);
 
-invoiceRouter.get('/number/:invoiceNumber', async (req: AuthRequest, res: Response) => {
-  try {
-    const invoice = await prisma.invoice.findUnique({
-      where: { invoiceNumber: req.params.invoiceNumber },
+invoiceRouter.get(
+  '/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const invoice = await prisma.invoice.findFirst({
+      where: { id, ...invoiceWhere(req) },
       include: {
         user: { select: { fullName: true, username: true } },
         customer: true,
         items: { include: { product: true } },
       },
     });
-
-    if (!invoice) {
-      return res.status(404).json({ error: 'Invoice not found' });
-    }
-
+    if (!invoice) throw new ApiError(404, 'Invoice not found');
     res.json(invoice);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch invoice' });
-  }
-});
+  })
+);
 
-invoiceRouter.post('/', async (req: AuthRequest, res: Response) => {
-  try {
-    const { customerId, items, discount = 0, tax = 0, cashReceived, paymentMethod, notes, customerName } = req.body;
+invoiceRouter.post(
+  '/',
+  validate(createInvoiceSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const storeId = req.user!.storeId;
+    const { customerId, customerName, items, discount, cashReceived, paymentMethod, notes } = req.body;
 
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Invoice must have at least one item' });
+    const store = await prisma.store.findUnique({
+      where: { id: storeId },
+      select: { id: true, taxEnabled: true, taxRate: true },
+    });
+    if (!store) throw new ApiError(403, 'Store account not found.');
+
+    if (customerId) {
+      const customer = await prisma.customer.findFirst({ where: { id: customerId, storeId } });
+      if (!customer) throw new ApiError(400, 'Selected customer not found in this store.');
     }
 
-    const invoiceNumber = await generateInvoiceNumber();
+    // Prices are computed server-side from the catalog — never trust the client.
+    const products = await prisma.product.findMany({
+      where: { id: { in: items.map((i: { productId: number }) => i.productId) }, storeId },
+    });
+    const productMap = new Map(products.map((p) => [p.id, p]));
 
     let subtotal = 0;
-    const invoiceItemsData = [];
+    let itemDiscountTotal = 0;
+    const invoiceItemsData: Array<{
+      productId: number;
+      productName: string;
+      quantity: number;
+      unitPrice: number;
+      discount: number;
+      totalPrice: number;
+    }> = [];
 
-    for (const item of items) {
-      const product = await prisma.product.findUnique({ where: { id: item.productId } });
-
-      if (!product) {
-        return res.status(400).json({ error: `Product ID ${item.productId} not found` });
-      }
-
+    for (const item of items as Array<{ productId: number; quantity: number; discount: number }>) {
+      const product = productMap.get(item.productId);
+      if (!product) throw new ApiError(400, `Product ID ${item.productId} does not exist in this store.`);
       if (product.stockQuantity < item.quantity) {
-        return res.status(400).json({
-          error: `Insufficient stock for ${product.name}. Available: ${product.stockQuantity}, Requested: ${item.quantity}`,
-        });
+        throw new ApiError(
+          400,
+          `Insufficient stock for ${product.name}. Available: ${product.stockQuantity}, requested: ${item.quantity}.`
+        );
       }
 
-      const unitPrice = product.discountPrice || product.sellingPrice;
-      const itemDiscount = item.discount || 0;
-      const totalPrice = (unitPrice * item.quantity) - itemDiscount;
-      subtotal += totalPrice;
+      const unitPrice = product.discountPrice ?? product.sellingPrice;
+      const itemDiscount = round2(Math.min(item.discount, unitPrice * item.quantity));
+      const totalPrice = round2(unitPrice * item.quantity - itemDiscount);
+
+      subtotal = round2(subtotal + totalPrice);
+      itemDiscountTotal = round2(itemDiscountTotal + itemDiscount);
 
       invoiceItemsData.push({
         productId: product.id,
@@ -147,34 +162,88 @@ invoiceRouter.post('/', async (req: AuthRequest, res: Response) => {
       });
     }
 
-    const grandTotal = subtotal - discount + tax;
-    const balance = cashReceived ? cashReceived - grandTotal : null;
+    const tax = store.taxEnabled ? round2((subtotal * store.taxRate) / 100) : 0;
+    const grandTotal = round2(subtotal - discount + tax);
 
-    let finalCustomerId = customerId || null;
+    // Resolve or create the walk-in customer inside the transaction.
+    let finalCustomerId: number | null = customerId ?? null;
 
-    if (customerName && !customerId) {
-      const customer = await prisma.customer.create({ data: { name: customerName } });
-      finalCustomerId = customer.id;
-    }
+    const invoice = await prisma.$transaction(
+      async (tx) => {
+        const invoiceNumber = await generateInvoiceNumber(tx, storeId);
 
-    const invoice = await prisma.invoice.create({
-      data: {
-        invoiceNumber,
-        userId: req.user!.id,
-        customerId: finalCustomerId,
-        subtotal,
-        discount,
-        tax,
-        grandTotal,
-        cashReceived: cashReceived || null,
-        balance,
-        paymentMethod: paymentMethod || 'cash',
-        notes,
-        status: 'completed',
-        items: {
-          create: invoiceItemsData,
-        },
+        if (customerName && !finalCustomerId) {
+          const customer = await tx.customer.create({ data: { storeId, name: customerName } });
+          finalCustomerId = customer.id;
+        }
+
+        const created = await tx.invoice.create({
+          data: {
+            storeId,
+            invoiceNumber,
+            userId: req.user!.id,
+            customerId: finalCustomerId,
+            subtotal,
+            discount,
+            itemDiscount: itemDiscountTotal,
+            tax,
+            grandTotal,
+            cashReceived: cashReceived ?? null,
+            balance: cashReceived !== undefined && cashReceived !== null ? round2(cashReceived - grandTotal) : null,
+            paymentMethod,
+            notes: notes ?? null,
+            status: 'completed',
+            items: { create: invoiceItemsData },
+          },
+          include: { items: true },
+        });
+
+        for (const item of invoiceItemsData) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stockQuantity: { decrement: item.quantity } },
+          });
+          await syncProductStatus(tx, item.productId);
+
+          await tx.inventoryTransaction.create({
+            data: {
+              storeId,
+              productId: item.productId,
+              type: 'sale',
+              quantity: -item.quantity,
+              reference: invoiceNumber,
+              notes: `Sale invoice ${invoiceNumber}`,
+            },
+          });
+        }
+
+        await tx.revenueLog.create({
+          data: {
+            storeId,
+            date: new Date(),
+            amount: grandTotal,
+            type: 'sale',
+            invoiceId: created.id,
+            description: `Sale from invoice ${invoiceNumber}`,
+          },
+        });
+
+        return created;
       },
+      { timeout: 15000 }
+    );
+
+    await logAudit({
+      storeId,
+      userId: req.user!.id,
+      action: 'invoice.create',
+      entityType: 'invoice',
+      entityId: invoice.id,
+      details: { invoiceNumber: invoice.invoiceNumber, grandTotal },
+    });
+
+    const result = await prisma.invoice.findUnique({
+      where: { id: invoice.id },
       include: {
         items: true,
         user: { select: { fullName: true } },
@@ -182,124 +251,97 @@ invoiceRouter.post('/', async (req: AuthRequest, res: Response) => {
       },
     });
 
-    // Update stock and create inventory transactions
-    for (const item of invoiceItemsData) {
-      await prisma.product.update({
-        where: { id: item.productId },
-        data: {
-          stockQuantity: { decrement: item.quantity },
-          status: 'available',
-        },
-      });
+    res.status(201).json(result);
+  })
+);
 
-      await prisma.inventoryTransaction.create({
-        data: {
-          productId: item.productId,
-          type: 'sale',
-          quantity: -item.quantity,
-          reference: invoiceNumber,
-          notes: `Sale invoice ${invoiceNumber}`,
-        },
-      });
+invoiceRouter.put(
+  '/:id/refund',
+  authorize('admin'),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
 
-      // Check if product is now out of stock
-      const updatedProduct = await prisma.product.findUnique({ where: { id: item.productId } });
-      if (updatedProduct && updatedProduct.stockQuantity <= 0) {
-        await prisma.product.update({
-          where: { id: item.productId },
-          data: { status: 'out_of_stock' },
-        });
-      }
-    }
-
-    // Create revenue log
-    await prisma.revenueLog.create({
-      data: {
-        date: new Date(),
-        amount: grandTotal,
-        type: 'sale',
-        invoiceId: invoice.id,
-        description: `Sale from invoice ${invoiceNumber}`,
-      },
-    });
-
-    res.status(201).json(invoice);
-  } catch (error) {
-    console.error('Invoice create error:', error);
-    res.status(500).json({ error: 'Failed to create invoice' });
-  }
-});
-
-invoiceRouter.put('/:id/refund', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const invoice = await prisma.invoice.findUnique({
-      where: { id },
+    const invoice = await prisma.invoice.findFirst({
+      where: { id, storeId },
       include: { items: true },
     });
+    if (!invoice) throw new ApiError(404, 'Invoice not found');
+    if (invoice.status === 'refunded') throw new ApiError(400, 'Invoice already refunded.');
+    if (invoice.status !== 'completed') throw new ApiError(400, 'Only completed invoices can be refunded.');
 
-    if (!invoice) {
-      return res.status(404).json({ error: 'Invoice not found' });
-    }
+    await prisma.$transaction(
+      async (tx) => {
+        for (const item of invoice.items) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stockQuantity: { increment: item.quantity } },
+          });
+          await syncProductStatus(tx, item.productId);
 
-    if (invoice.status === 'refunded') {
-      return res.status(400).json({ error: 'Invoice already refunded' });
-    }
+          await tx.inventoryTransaction.create({
+            data: {
+              storeId,
+              productId: item.productId,
+              type: 'refund',
+              quantity: item.quantity,
+              reference: invoice.invoiceNumber,
+              notes: `Refund for invoice ${invoice.invoiceNumber}`,
+            },
+          });
+        }
 
-    // Restore stock
-    for (const item of invoice.items) {
-      await prisma.product.update({
-        where: { id: item.productId },
-        data: {
-          stockQuantity: { increment: item.quantity },
-          status: 'available',
-        },
-      });
+        await tx.invoice.update({ where: { id }, data: { status: 'refunded' } });
 
-      await prisma.inventoryTransaction.create({
-        data: {
-          productId: item.productId,
-          type: 'refund',
-          quantity: item.quantity,
-          reference: invoice.invoiceNumber,
-          notes: `Refund for invoice ${invoice.invoiceNumber}`,
-        },
-      });
-    }
-
-    await prisma.invoice.update({
-      where: { id },
-      data: { status: 'refunded' },
-    });
-
-    await prisma.revenueLog.create({
-      data: {
-        date: new Date(),
-        amount: -invoice.grandTotal,
-        type: 'refund',
-        invoiceId: invoice.id,
-        description: `Refund for invoice ${invoice.invoiceNumber}`,
+        await tx.revenueLog.create({
+          data: {
+            storeId,
+            date: new Date(),
+            amount: -invoice.grandTotal,
+            type: 'refund',
+            invoiceId: invoice.id,
+            description: `Refund for invoice ${invoice.invoiceNumber}`,
+          },
+        });
       },
+      { timeout: 15000 }
+    );
+
+    await logAudit({ storeId, userId: req.user!.id, action: 'invoice.refund', entityType: 'invoice', entityId: id, details: { invoiceNumber: invoice.invoiceNumber } });
+
+    res.json({ message: 'Invoice refunded.' });
+  })
+);
+
+invoiceRouter.delete(
+  '/:id',
+  authorize('admin'),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
+
+    const invoice = await prisma.invoice.findFirst({
+      where: { id, storeId },
+      include: { items: true },
+    });
+    if (!invoice) throw new ApiError(404, 'Invoice not found');
+
+    await prisma.$transaction(async (tx) => {
+      if (invoice.status === 'completed') {
+        for (const item of invoice.items) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stockQuantity: { increment: item.quantity } },
+          });
+          await syncProductStatus(tx, item.productId);
+        }
+      }
+      await tx.revenueLog.deleteMany({ where: { invoiceId: id } });
+      await tx.invoice.delete({ where: { id } });
     });
 
-    res.json({ message: 'Invoice refunded successfully' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to refund invoice' });
-  }
-});
+    await logAudit({ storeId, userId: req.user!.id, action: 'invoice.delete', entityType: 'invoice', entityId: id, details: { invoiceNumber: invoice.invoiceNumber } });
 
-invoiceRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const invoice = await prisma.invoice.findUnique({ where: { id } });
-
-    if (!invoice) {
-      return res.status(404).json({ error: 'Invoice not found' });
-    }
-
-    await prisma.invoice.delete({ where: { id } });
-    res.json({ message: 'Invoice deleted successfully' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete invoice' });
-  }
-});
+    res.json({ message: 'Invoice deleted.' });
+  })
+);

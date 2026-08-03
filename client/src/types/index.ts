@@ -1,12 +1,49 @@
+export type UserRole = 'admin' | 'cashier'
+
+export interface Store {
+  id: number
+  name: string
+  slug: string
+  currency: string
+  taxEnabled: boolean
+  taxRate: number
+  plan: string
+}
+
+export interface StoreSettings extends Store {
+  address?: string | null
+  phone?: string | null
+  email?: string | null
+  receiptFooter?: string | null
+  createdAt: string
+}
+
 export interface User {
   id: number
   username: string
   fullName: string
   email?: string
   phone?: string
-  role: 'admin' | 'cashier'
+  role: UserRole
   isActive: boolean
   createdAt?: string
+  store?: Store
+}
+
+export interface AuthResponse {
+  token: string
+  user: User
+  store: Store
+}
+
+export interface AuditLog {
+  id: number
+  action: string
+  entityType: string
+  entityId?: number
+  details?: string
+  createdAt: string
+  user?: { fullName: string; username: string }
 }
 
 export interface Product {
@@ -47,6 +84,7 @@ export interface Invoice {
   customerId?: number
   subtotal: number
   discount: number
+  itemDiscount: number
   tax: number
   grandTotal: number
   cashReceived?: number

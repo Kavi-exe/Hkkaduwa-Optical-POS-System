@@ -1,17 +1,47 @@
+/* eslint-disable no-console */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('Seeding database...');
 
-  // Create admin user
+  // ---------------------------------------------------------------------------
+  // Demo store (multi-tenant). Real shops sign up through the app; this seed
+  // only exists so a fresh developer environment has something to work with.
+  // ---------------------------------------------------------------------------
+  const store = await prisma.store.upsert({
+    where: { slug: 'hikkaduwa-opticals' },
+    update: {},
+    create: {
+      name: process.env.STORE_NAME || 'Hikkaduwa Opticals',
+      slug: 'hikkaduwa-opticals',
+      address: process.env.STORE_ADDRESS || '123, Main Street, Hikkaduwa, Sri Lanka',
+      phone: process.env.STORE_PHONE || '+94 91 227 1234',
+      email: process.env.STORE_EMAIL || 'info@hikkaduwaopticals.lk',
+      taxEnabled: false,
+      taxRate: 0,
+      currency: 'Rs',
+      receiptFooter: 'Thank you for shopping with us!',
+      plan: 'starter',
+      isActive: true,
+    },
+  });
+  console.log('Store created:', store.name);
+
+  // ---------------------------------------------------------------------------
+  // Users
+  // ---------------------------------------------------------------------------
   const adminPassword = await bcrypt.hash('admin123', 10);
   const admin = await prisma.user.upsert({
     where: { username: 'admin' },
-    update: {},
+    update: { storeId: store.id, password: adminPassword },
     create: {
+      storeId: store.id,
       username: 'admin',
       password: adminPassword,
       fullName: 'System Administrator',
@@ -22,12 +52,12 @@ async function main() {
   });
   console.log('Admin user created:', admin.username);
 
-  // Create cashier user
   const cashierPassword = await bcrypt.hash('cashier123', 10);
   const cashier = await prisma.user.upsert({
     where: { username: 'cashier' },
-    update: {},
+    update: { storeId: store.id, password: cashierPassword },
     create: {
+      storeId: store.id,
       username: 'cashier',
       password: cashierPassword,
       fullName: 'Kasun Perera',
@@ -38,18 +68,22 @@ async function main() {
   });
   console.log('Cashier user created:', cashier.username);
 
-  // Create categories
+  // ---------------------------------------------------------------------------
+  // Categories
+  // ---------------------------------------------------------------------------
   const categories = ['Frames', 'Lenses', 'Sunglasses', 'Contact Lenses', 'Accessories', 'Solutions'];
   for (const name of categories) {
     await prisma.category.upsert({
-      where: { name },
+      where: { storeId_name: { storeId: store.id, name } },
       update: {},
-      create: { name, description: `${name} category` },
+      create: { storeId: store.id, name, description: `${name} category` },
     });
   }
   console.log('Categories created');
 
-  // Create sample products
+  // ---------------------------------------------------------------------------
+  // Products
+  // ---------------------------------------------------------------------------
   const products = [
     {
       itemNumber: 'FRM-001',
@@ -211,17 +245,20 @@ async function main() {
 
   for (const product of products) {
     await prisma.product.upsert({
-      where: { itemNumber: product.itemNumber },
-      update: {},
+      where: { storeId_itemNumber: { storeId: store.id, itemNumber: product.itemNumber } },
+      update: { storeId: store.id },
       create: {
         ...product,
+        storeId: store.id,
         status: product.stockQuantity > 0 ? 'available' : 'out_of_stock',
       },
     });
   }
   console.log(`${products.length} products created`);
 
-  // Create sample customers
+  // ---------------------------------------------------------------------------
+  // Customers
+  // ---------------------------------------------------------------------------
   const customers = [
     { name: 'Saman Kumara', phone: '+94 71 111 1111', address: '15, Galle Road, Hikkaduwa' },
     { name: 'Nimal Fernando', phone: '+94 72 222 2222', address: '28, Temple Road, Ambalangoda' },
@@ -229,7 +266,7 @@ async function main() {
   ];
 
   for (const customer of customers) {
-    await prisma.customer.create({ data: customer });
+    await prisma.customer.create({ data: { ...customer, storeId: store.id } });
   }
   console.log(`${customers.length} customers created`);
 

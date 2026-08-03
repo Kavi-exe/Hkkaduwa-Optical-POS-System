@@ -18,7 +18,7 @@ const navItems = [
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [darkMode, setDarkMode] = useState(false)
-  const { user, logout } = useAuth()
+  const { user, store, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -42,8 +42,8 @@ export default function Layout() {
             <Store className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-sm font-bold text-gray-900 dark:text-white">Hikkaduwa</h1>
-            <p className="text-xs text-gray-500">Opticals POS</p>
+            <h1 className="text-sm font-bold text-gray-900 dark:text-white">{store?.name || 'Opticals'}</h1>
+            <p className="text-xs text-gray-500">POS System</p>
           </div>
         </div>
 

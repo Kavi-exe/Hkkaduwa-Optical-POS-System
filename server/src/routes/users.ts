@@ -2,88 +2,142 @@ import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import prisma from '../utils/prisma';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
+import { validate } from '../middleware/validate';
+import { asyncHandler, ApiError } from '../utils/errors';
+import { createUserSchema, updateUserSchema } from '../utils/schemas';
+import { logAudit } from '../middleware/audit';
 
 export const userRouter = Router();
 
 userRouter.use(authenticate);
 userRouter.use(authorize('admin'));
 
-userRouter.get('/', async (_req: AuthRequest, res: Response) => {
-  try {
+function safeUser(user: {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  role: string;
+  isActive: boolean;
+  createdAt: Date;
+}) {
+  return {
+    id: user.id,
+    username: user.username,
+    fullName: user.fullName,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    isActive: user.isActive,
+    createdAt: user.createdAt,
+  };
+}
+
+userRouter.get(
+  '/',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
     const users = await prisma.user.findMany({
+      where: { storeId: req.user!.storeId },
       select: { id: true, username: true, fullName: true, email: true, phone: true, role: true, isActive: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
     });
     res.json(users);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch users' });
-  }
-});
+  })
+);
 
-userRouter.post('/', async (req: AuthRequest, res: Response) => {
-  try {
+userRouter.post(
+  '/',
+  validate(createUserSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const storeId = req.user!.storeId;
     const { username, password, fullName, email, phone, role } = req.body;
 
-    if (!username || !password || !fullName) {
-      return res.status(400).json({ error: 'Username, password, and full name are required' });
-    }
-
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    }
-
     const existing = await prisma.user.findUnique({ where: { username } });
-    if (existing) return res.status(400).json({ error: 'Username already exists' });
+    if (existing) throw new ApiError(400, 'Username already exists.');
+
+    if (email) {
+      const dupEmail = await prisma.user.findUnique({ where: { email } });
+      if (dupEmail) throw new ApiError(400, 'Email already in use.');
+    }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-
     const user = await prisma.user.create({
-      data: { username, password: hashedPassword, fullName, email, phone, role: role || 'cashier' },
-      select: { id: true, username: true, fullName: true, email: true, role: true, isActive: true },
+      data: { storeId, username, password: hashedPassword, fullName, email: email || null, phone: phone ?? null, role },
     });
 
-    res.status(201).json(user);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to create user' });
-  }
-});
+    await logAudit({ storeId, userId: req.user!.id, action: 'user.create', entityType: 'user', entityId: user.id, details: { username } });
 
-userRouter.put('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const { fullName, email, phone, role, isActive, password } = req.body;
+    res.status(201).json(safeUser(user));
+  })
+);
 
-    const data: any = {};
-    if (fullName) data.fullName = fullName;
-    if (email !== undefined) data.email = email;
-    if (phone !== undefined) data.phone = phone;
-    if (role) data.role = role;
-    if (isActive !== undefined) data.isActive = isActive;
-    if (password) data.password = await bcrypt.hash(password, 10);
+userRouter.put(
+  '/:id',
+  validate(updateUserSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
+    const data = req.body;
 
-    const user = await prisma.user.update({
-      where: { id },
-      data,
-      select: { id: true, username: true, fullName: true, email: true, role: true, isActive: true },
-    });
+    const existing = await prisma.user.findFirst({ where: { id, storeId } });
+    if (!existing) throw new ApiError(404, 'User not found');
 
-    res.json(user);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to update user' });
-  }
-});
+    const updateData: Record<string, unknown> = {};
+    if (data.fullName !== undefined) updateData.fullName = data.fullName;
+    if (data.email !== undefined) {
+      if (data.email) {
+        const dup = await prisma.user.findFirst({ where: { email: data.email, NOT: { id } } });
+        if (dup) throw new ApiError(400, 'Email already in use.');
+      }
+      updateData.email = data.email || null;
+    }
+    if (data.phone !== undefined) updateData.phone = data.phone ?? null;
+    if (data.role !== undefined) updateData.role = data.role;
+    if (data.isActive !== undefined) updateData.isActive = data.isActive;
 
-userRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
+    // Prevent the last active admin from being deactivated or demoted.
+    if ((data.isActive === false || data.role === 'cashier') && existing.role === 'admin') {
+      const adminCount = await prisma.user.count({ where: { storeId, role: 'admin', isActive: true } });
+      const demotingSelf = id === req.user!.id;
+      if (adminCount <= 1 || demotingSelf) {
+        throw new ApiError(400, 'Cannot remove the last active admin account.');
+      }
+    }
+
+    if (data.password) updateData.password = await bcrypt.hash(data.password, 10);
+
+    const user = await prisma.user.update({ where: { id }, data: updateData });
+
+    await logAudit({ storeId, userId: req.user!.id, action: 'user.update', entityType: 'user', entityId: id, details: { username: user.username } });
+
+    res.json(safeUser(user));
+  })
+);
+
+userRouter.delete(
+  '/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
 
     if (id === req.user!.id) {
-      return res.status(400).json({ error: 'Cannot delete your own account' });
+      throw new ApiError(400, 'You cannot delete your own account.');
+    }
+
+    const existing = await prisma.user.findFirst({ where: { id, storeId } });
+    if (!existing) throw new ApiError(404, 'User not found');
+
+    if (existing.role === 'admin') {
+      const adminCount = await prisma.user.count({ where: { storeId, role: 'admin', isActive: true } });
+      if (adminCount <= 1) {
+        throw new ApiError(400, 'Cannot delete the last admin account.');
+      }
     }
 
     await prisma.user.delete({ where: { id } });
-    res.json({ message: 'User deleted' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete user' });
-  }
-});
+    await logAudit({ storeId, userId: req.user!.id, action: 'user.delete', entityType: 'user', entityId: id, details: { username: existing.username } });
+
+    res.json({ message: 'User deleted.' });
+  })
+);

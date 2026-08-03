@@ -1,43 +1,40 @@
+import { Prisma } from '@prisma/client';
 import prisma from './prisma';
 
-export async function generateInvoiceNumber(): Promise<string> {
-  const today = new Date();
-  const year = today.getFullYear().toString().slice(-2);
-  const month = (today.getMonth() + 1).toString().padStart(2, '0');
-  const day = today.getDate().toString().padStart(2, '0');
-
-  const prefix = `INV-${year}${month}${day}-`;
-
-  const lastInvoice = await prisma.invoice.findFirst({
-    where: { invoiceNumber: { startsWith: prefix } },
-    orderBy: { id: 'desc' },
-  });
-
-  let nextNumber = 1;
-  if (lastInvoice) {
-    const parts = lastInvoice.invoiceNumber.split('-');
-    const lastNum = parseInt(parts[parts.length - 1], 10);
-    if (!isNaN(lastNum)) {
-      nextNumber = lastNum + 1;
-    }
-  }
-
-  return `${prefix}${nextNumber.toString().padStart(4, '0')}`;
+function pad(value: number, length: number): string {
+  return value.toString().padStart(length, '0');
 }
 
-export async function generateHoldingNumber(): Promise<string> {
-  const lastHolding = await prisma.holdingSale.findFirst({
-    orderBy: { id: 'desc' },
+/** Atomically reserve the next sequence value for a store + name.
+ *  Run inside the invoice transaction so invoice numbers can never collide. */
+async function nextSequence(tx: Prisma.TransactionClient, storeId: number, name: string): Promise<number> {
+  const seq = await tx.sequence.upsert({
+    where: { storeId_name: { storeId, name } },
+    create: { storeId, name, value: 1 },
+    update: { value: { increment: 1 } },
   });
+  return seq.value;
+}
 
-  let nextNumber = 1;
-  if (lastHolding) {
-    const parts = lastHolding.invoiceNumber.split('-');
-    const lastNum = parseInt(parts[parts.length - 1], 10);
-    if (!isNaN(lastNum)) {
-      nextNumber = lastNum + 1;
-    }
-  }
+/** Generate a unique, daily-reset, per-store invoice number. */
+export async function generateInvoiceNumber(tx: Prisma.TransactionClient, storeId: number): Promise<string> {
+  const today = new Date();
+  const yyyy = today.getFullYear().toString();
+  const mm = (today.getMonth() + 1).toString().padStart(2, '0');
+  const dd = today.getDate().toString().padStart(2, '0');
+  const name = `INV-${yyyy}${mm}${dd}`;
+  const seq = await nextSequence(tx, storeId, name);
+  return `${name}-${pad(seq, 4)}`;
+}
 
-  return `HLD-${nextNumber.toString().padStart(6, '0')}`;
+/** Generate a unique per-store holding-sale number. */
+export async function generateHoldingNumber(tx: Prisma.TransactionClient, storeId: number): Promise<string> {
+  const seq = await nextSequence(tx, storeId, 'HLD');
+  return `HLD-${pad(seq, 6)}`;
+}
+
+/** Counters for the current sequence (not used at runtime; exposed for tooling). */
+export async function currentSequenceValue(storeId: number, name: string): Promise<number> {
+  const seq = await prisma.sequence.findUnique({ where: { storeId_name: { storeId, name } } });
+  return seq?.value ?? 0;
 }

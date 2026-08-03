@@ -1,43 +1,88 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import prisma from '../utils/prisma';
+import { env } from '../utils/env';
+import { ApiError } from '../utils/errors';
 
-export interface AuthRequest extends Request {
-  user?: {
-    id: number;
-    username: string;
-    role: string;
-  };
+export interface AuthUser {
+  id: number;
+  username: string;
+  role: string;
+  storeId: number;
+  storeName: string;
 }
 
-export function authenticate(req: AuthRequest, res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization;
+export interface AuthRequest extends Request {
+  user?: AuthUser;
+}
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Access denied. No token provided.' });
-  }
+interface TokenPayload {
+  id: number;
+  username: string;
+  role: string;
+  storeId: number;
+  storeName: string;
+}
 
-  const token = authHeader.split(' ')[1];
-
+/** Verifies the JWT and loads the (active) store + user once per request so
+ *  disabled stores/users are immediately locked out. */
+export async function authenticate(req: AuthRequest, _res: Response, next: NextFunction) {
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret') as any;
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      throw new ApiError(401, 'Access denied. No token provided.');
+    }
+
+    const token = authHeader.split(' ')[1];
+    let payload: TokenPayload;
+    try {
+      payload = jwt.verify(token, env.jwtSecret) as TokenPayload;
+    } catch {
+      throw new ApiError(401, 'Invalid or expired token.');
+    }
+
+    const [user, store] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: payload.id },
+        select: { id: true, username: true, role: true, isActive: true, storeId: true },
+      }),
+      prisma.store.findUnique({
+        where: { id: payload.storeId },
+        select: { id: true, name: true, isActive: true },
+      }),
+    ]);
+
+    if (!user || !user.isActive) {
+      throw new ApiError(401, 'Account is inactive or no longer exists.');
+    }
+    if (!store || !store.isActive) {
+      throw new ApiError(403, 'This store account has been suspended. Contact support.');
+    }
+    if (user.storeId !== store.id) {
+      throw new ApiError(401, 'Session is no longer valid.');
+    }
+
     req.user = {
-      id: decoded.id,
-      username: decoded.username,
-      role: decoded.role,
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      storeId: store.id,
+      storeName: store.name,
     };
+
     next();
   } catch (error) {
-    return res.status(401).json({ error: 'Invalid or expired token.' });
+    next(error);
   }
 }
 
 export function authorize(...roles: string[]) {
-  return (req: AuthRequest, res: Response, next: NextFunction) => {
+  return (req: AuthRequest, _res: Response, next: NextFunction) => {
     if (!req.user) {
-      return res.status(401).json({ error: 'Not authenticated.' });
+      return next(new ApiError(401, 'Not authenticated.'));
     }
     if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Access denied. Insufficient permissions.' });
+      return next(new ApiError(403, 'Access denied. Insufficient permissions.'));
     }
     next();
   };

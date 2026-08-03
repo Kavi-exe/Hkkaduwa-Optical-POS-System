@@ -1,40 +1,43 @@
 import { Router, Response } from 'express';
 import prisma from '../utils/prisma';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { validate } from '../middleware/validate';
+import { asyncHandler, ApiError } from '../utils/errors';
+import { createHoldingSchema } from '../utils/schemas';
 import { generateHoldingNumber } from '../utils/invoiceNumber';
+import { logAudit } from '../middleware/audit';
 
 export const holdingRouter = Router();
 
 holdingRouter.use(authenticate);
 
-holdingRouter.get('/', async (req: AuthRequest, res: Response) => {
-  try {
+holdingRouter.get(
+  '/',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
     const holdings = await prisma.holdingSale.findMany({
-      where: { userId: req.user!.id },
+      where: { storeId: req.user!.storeId },
       orderBy: { createdAt: 'desc' },
       include: { user: { select: { fullName: true } } },
     });
     res.json(holdings);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch holding sales' });
-  }
-});
+  })
+);
 
-holdingRouter.post('/', async (req: AuthRequest, res: Response) => {
-  try {
-    const { items, subtotal, discount = 0, tax = 0, grandTotal, customerName } = req.body;
+holdingRouter.post(
+  '/',
+  validate(createHoldingSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const storeId = req.user!.storeId;
+    const { items, subtotal, discount, tax, grandTotal, customerName } = req.body;
 
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Holding sale must have items' });
-    }
-
-    const invoiceNumber = await generateHoldingNumber();
+    const invoiceNumber = await prisma.$transaction(async (tx) => generateHoldingNumber(tx, storeId));
 
     const holding = await prisma.holdingSale.create({
       data: {
+        storeId,
         userId: req.user!.id,
         invoiceNumber,
-        customerName: customerName || null,
+        customerName: customerName ?? null,
         items: JSON.stringify(items),
         subtotal,
         discount,
@@ -43,18 +46,22 @@ holdingRouter.post('/', async (req: AuthRequest, res: Response) => {
       },
     });
 
-    res.status(201).json(holding);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to hold sale' });
-  }
-});
+    await logAudit({ storeId, userId: req.user!.id, action: 'holding.create', entityType: 'holding', entityId: holding.id, details: { invoiceNumber } });
 
-holdingRouter.delete('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
+    res.status(201).json(holding);
+  })
+);
+
+holdingRouter.delete(
+  '/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
+
+    const existing = await prisma.holdingSale.findFirst({ where: { id, storeId } });
+    if (!existing) throw new ApiError(404, 'Holding sale not found');
+
     await prisma.holdingSale.delete({ where: { id } });
-    res.json({ message: 'Holding sale removed' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to remove holding sale' });
-  }
-});
+    res.json({ message: 'Holding sale removed.' });
+  })
+);

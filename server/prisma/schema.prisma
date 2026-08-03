@@ -2,30 +2,63 @@ generator client {
   provider = "prisma-client-js"
 }
 
+// SQLite is the zero-config default for local dev and single-machine installs.
+// For production (PostgreSQL) run:  npm run db:set postgres   then re-migrate.
 datasource db {
   provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
+model Store {
+  id            Int                    @id @default(autoincrement())
+  name          String
+  slug          String                 @unique
+  address       String?
+  phone         String?
+  email         String?
+  taxEnabled    Boolean                @default(false)
+  taxRate       Float                  @default(0)
+  currency      String                 @default("Rs")
+  receiptFooter String?
+  plan          String                 @default("starter")
+  isActive      Boolean                @default(true)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  users         User[]
+  products      Product[]
+  customers     Customer[]
+  invoices      Invoice[]
+  categories    Category[]
+  revenueLogs   RevenueLog[]
+  inventoryTxns InventoryTransaction[]
+  holdingSales  HoldingSale[]
+  auditLogs     AuditLog[]
+  sequences     Sequence[]
+}
+
 model User {
-  id           Int          @id @default(autoincrement())
-  username     String       @unique
+  id           Int           @id @default(autoincrement())
+  storeId      Int
+  username     String        @unique
   password     String
   fullName     String
-  email        String?      @unique
+  email        String?       @unique
   phone        String?
-  role         String       @default("cashier")
-  isActive     Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  role         String        @default("cashier")
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  store        Store         @relation(fields: [storeId], references: [id])
   invoices     Invoice[]
   holdingSales HoldingSale[]
+  auditLogs    AuditLog[]
 }
 
 model Product {
   id             Int                   @id @default(autoincrement())
-  itemNumber     String                @unique
-  barcode        String?               @unique
+  storeId        Int
+  itemNumber     String
+  barcode        String?
   name           String
   category       String
   brand          String
@@ -39,12 +72,20 @@ model Product {
   status         String                @default("available")
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
+  store          Store                 @relation(fields: [storeId], references: [id])
   invoiceItems   InvoiceItem[]
   inventoryTxns  InventoryTransaction[]
+
+  @@unique([storeId, itemNumber])
+  @@unique([storeId, barcode])
+  @@index([storeId, status])
+  @@index([storeId, category])
+  @@index([storeId, updatedAt])
 }
 
 model Customer {
   id            Int       @id @default(autoincrement())
+  storeId       Int
   name          String
   phone         String?
   address       String?
@@ -52,16 +93,21 @@ model Customer {
   loyaltyPoints Int       @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  store         Store     @relation(fields: [storeId], references: [id])
   invoices      Invoice[]
+
+  @@index([storeId, updatedAt])
 }
 
 model Invoice {
   id            Int             @id @default(autoincrement())
-  invoiceNumber String          @unique
+  storeId       Int
+  invoiceNumber String
   userId        Int
   customerId    Int?
   subtotal      Float
   discount      Float           @default(0)
+  itemDiscount  Float           @default(0)
   tax           Float           @default(0)
   grandTotal    Float
   cashReceived  Float?
@@ -71,10 +117,15 @@ model Invoice {
   status        String          @default("completed")
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
+  store         Store           @relation(fields: [storeId], references: [id])
   user          User            @relation(fields: [userId], references: [id])
   customer      Customer?       @relation(fields: [customerId], references: [id])
   items         InvoiceItem[]
   revenueLogs   RevenueLog[]
+
+  @@unique([storeId, invoiceNumber])
+  @@index([storeId, createdAt])
+  @@index([storeId, status])
 }
 
 model InvoiceItem {
@@ -93,38 +144,52 @@ model InvoiceItem {
 
 model Category {
   id          Int       @id @default(autoincrement())
-  name        String    @unique
+  storeId     Int
+  name        String
   description String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  store       Store     @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, name])
+  @@index([storeId])
 }
 
 model RevenueLog {
   id          Int       @id @default(autoincrement())
+  storeId     Int
   date        DateTime
   amount      Float
   type        String
   invoiceId   Int?
   description String?
   createdAt   DateTime  @default(now())
+  store       Store     @relation(fields: [storeId], references: [id])
   invoice     Invoice?  @relation(fields: [invoiceId], references: [id])
+
+  @@index([storeId, date])
 }
 
 model InventoryTransaction {
   id        Int       @id @default(autoincrement())
+  storeId   Int
   productId Int
   type      String
   quantity  Int
   reference String?
   notes     String?
   createdAt DateTime  @default(now())
+  store     Store     @relation(fields: [storeId], references: [id])
   product   Product   @relation(fields: [productId], references: [id])
+
+  @@index([storeId, createdAt])
 }
 
 model HoldingSale {
   id            Int       @id @default(autoincrement())
+  storeId       Int
   userId        Int
-  invoiceNumber String    @unique
+  invoiceNumber String
   customerName  String?
   items         String
   subtotal      Float
@@ -132,5 +197,33 @@ model HoldingSale {
   tax           Float     @default(0)
   grandTotal    Float
   createdAt     DateTime  @default(now())
+  store         Store     @relation(fields: [storeId], references: [id])
   user          User      @relation(fields: [userId], references: [id])
+
+  @@index([storeId, createdAt])
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  storeId    Int
+  userId     Int?
+  action     String
+  entityType String
+  entityId   Int?
+  details    String?
+  createdAt  DateTime @default(now())
+  store      Store    @relation(fields: [storeId], references: [id])
+  user       User?    @relation(fields: [userId], references: [id])
+
+  @@index([storeId, createdAt])
+}
+
+model Sequence {
+  id      Int    @id @default(autoincrement())
+  storeId Int
+  name    String
+  value   Int    @default(0)
+  store   Store  @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, name])
 }

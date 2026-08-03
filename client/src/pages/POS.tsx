@@ -12,13 +12,12 @@ import type { Product, CartItem } from '@/types'
 import ReceiptTemplate from '@/components/ReceiptTemplate'
 
 export default function POSPage() {
-  const { user } = useAuth()
+  const { user, store } = useAuth()
   const [products, setProducts] = useState<Product[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [cart, setCart] = useState<CartItem[]>([])
   const [customerName, setCustomerName] = useState('')
   const [discount, setDiscount] = useState(0)
-  const [tax, setTax] = useState(0)
   const [cashReceived, setCashReceived] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('cash')
   const [showReceipt, setShowReceipt] = useState(false)
@@ -162,16 +161,15 @@ export default function POSPage() {
     setCart((prev) => prev.filter((item) => item.productId !== productId))
   }
 
-  const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
-  const itemDiscount = cart.reduce((sum, item) => sum + item.discount, 0)
-  const grandTotal = subtotal - discount - itemDiscount + tax
+  const subtotal = cart.reduce((sum, item) => sum + item.totalPrice, 0)
+  const tax = store?.taxEnabled ? Math.round(subtotal * ((store.taxRate || 0) / 100) * 100) / 100 : 0
+  const grandTotal = Math.round((subtotal - discount + tax) * 100) / 100
   const change = cashReceived ? parseFloat(cashReceived || '0') - grandTotal : 0
 
   const handleNewInvoice = () => {
     setCart([])
     setCustomerName('')
     setDiscount(0)
-    setTax(0)
     setCashReceived('')
     setPaymentMethod('cash')
     setShowReceipt(false)
@@ -195,7 +193,6 @@ export default function POSPage() {
           discount: item.discount,
         })),
         discount,
-        tax,
         cashReceived: cashReceived ? parseFloat(cashReceived) : null,
         paymentMethod,
       })
@@ -205,7 +202,6 @@ export default function POSPage() {
       setCart([])
       setCustomerName('')
       setDiscount(0)
-      setTax(0)
       setCashReceived('')
       toast.success('Invoice saved successfully')
       loadProducts()
@@ -253,7 +249,6 @@ export default function POSPage() {
       setCart(items)
       setCustomerName(sale.customerName || '')
       setDiscount(sale.discount)
-      setTax(sale.tax)
       setShowHeld(false)
       toast.success('Sale resumed')
 
@@ -431,6 +426,10 @@ export default function POSPage() {
                 <span>{formatCurrency(subtotal)}</span>
               </div>
               <div className="flex justify-between text-gray-500">
+                <span>Item Discount</span>
+                <span>{formatCurrency(cart.reduce((sum, item) => sum + item.discount, 0))}</span>
+              </div>
+              <div className="flex justify-between text-gray-500">
                 <span>Discount</span>
                 <input
                   type="number"
@@ -441,14 +440,8 @@ export default function POSPage() {
                 />
               </div>
               <div className="flex justify-between text-gray-500">
-                <span>Tax</span>
-                <input
-                  type="number"
-                  value={tax}
-                  onChange={(e) => setTax(parseFloat(e.target.value) || 0)}
-                  className="w-20 text-right text-sm border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-[#111111] px-1"
-                  min="0"
-                />
+                <span>Tax ({store?.taxEnabled ? `${store.taxRate}%` : 'disabled'})</span>
+                <span>{formatCurrency(tax)}</span>
               </div>
               <div className="flex justify-between font-bold text-gray-900 dark:text-white text-lg pt-1 border-t border-gray-100">
                 <span>Grand Total</span>

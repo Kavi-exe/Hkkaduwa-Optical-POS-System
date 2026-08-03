@@ -2,212 +2,233 @@ import { Router, Response } from 'express';
 import prisma from '../utils/prisma';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { upload } from '../utils/upload';
+import { validate } from '../middleware/validate';
+import { asyncHandler, ApiError } from '../utils/errors';
+import { parsePagination, paginationMeta } from '../utils/pagination';
+import { createProductSchema, updateProductSchema } from '../utils/schemas';
+import { logAudit } from '../middleware/audit';
 
 export const productRouter = Router();
 
 productRouter.use(authenticate);
 
-productRouter.get('/', async (req: AuthRequest, res: Response) => {
-  try {
-    const { search, category, brand, status, page = '1', limit = '20' } = req.query;
-    const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
-    const take = parseInt(limit as string);
+productRouter.get(
+  '/',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { search, category, brand, status } = req.query;
+    const pagination = parsePagination(req.query as Record<string, unknown>);
 
-    const where: any = {};
+    const where: Record<string, unknown> = { storeId: req.user!.storeId };
 
-    if (search) {
+    if (search && typeof search === 'string') {
       where.OR = [
-        { name: { contains: search as string } },
-        { itemNumber: { contains: search as string } },
-        { barcode: { contains: search as string } },
+        { name: { contains: search } },
+        { itemNumber: { contains: search } },
+        { barcode: { contains: search } },
       ];
     }
-    if (category) where.category = category;
-    if (brand) where.brand = brand;
-    if (status) where.status = status;
+    if (category) where.category = String(category);
+    if (brand) where.brand = String(brand);
+    if (status) where.status = String(status);
 
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        skip,
-        take,
+        skip: pagination.skip,
+        take: pagination.take,
         orderBy: { updatedAt: 'desc' },
       }),
       prisma.product.count({ where }),
     ]);
 
-    res.json({
-      products,
-      pagination: {
-        total,
-        page: parseInt(page as string),
-        limit: take,
-        totalPages: Math.ceil(total / take),
-      },
-    });
-  } catch (error) {
-    console.error('Products fetch error:', error);
-    res.status(500).json({ error: 'Failed to fetch products' });
-  }
-});
+    res.json({ products, pagination: paginationMeta(pagination, total) });
+  })
+);
 
-productRouter.get('/low-stock', async (_req: AuthRequest, res: Response) => {
-  try {
+productRouter.get(
+  '/low-stock',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
     const products = await prisma.product.findMany({
+      where: { storeId: req.user!.storeId, status: { not: 'out_of_stock' } },
       orderBy: { stockQuantity: 'asc' },
-      take: 50,
     });
     const lowStock = products.filter((p) => p.stockQuantity <= p.reorderLevel);
     res.json(lowStock);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch low stock products' });
-  }
-});
+  })
+);
 
-productRouter.get('/:id', async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const product = await prisma.product.findUnique({ where: { id } });
-
-    if (!product) {
-      return res.status(404).json({ error: 'Product not found' });
-    }
-
-    res.json(product);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch product' });
-  }
-});
-
-productRouter.get('/barcode/:barcode', async (req: AuthRequest, res: Response) => {
-  try {
-    const product = await prisma.product.findUnique({
-      where: { barcode: req.params.barcode },
+productRouter.get(
+  '/barcode/:barcode',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const product = await prisma.product.findFirst({
+      where: { storeId: req.user!.storeId, barcode: req.params.barcode },
     });
-
-    if (!product) {
-      return res.status(404).json({ error: 'Product not found' });
-    }
-
+    if (!product) throw new ApiError(404, 'Product not found');
     res.json(product);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch product' });
-  }
-});
+  })
+);
 
-productRouter.post('/', authorize('admin'), upload.single('image'), async (req: AuthRequest, res: Response) => {
-  try {
-    const {
-      itemNumber, barcode, name, category, brand, sellingPrice,
-      discountPrice, costPrice, stockQuantity, reorderLevel, description, status,
-    } = req.body;
+productRouter.get(
+  '/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const product = await prisma.product.findFirst({
+      where: { id, storeId: req.user!.storeId },
+    });
+    if (!product) throw new ApiError(404, 'Product not found');
+    res.json(product);
+  })
+);
 
-    if (!itemNumber || !name || !category || !brand || !sellingPrice || !costPrice) {
-      return res.status(400).json({ error: 'Missing required fields' });
+productRouter.post(
+  '/',
+  authorize('admin'),
+  upload.single('image'),
+  validate(createProductSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const storeId = req.user!.storeId;
+    const data = req.body;
+
+    const existing = await prisma.product.findUnique({
+      where: { storeId_itemNumber: { storeId, itemNumber: data.itemNumber } },
+    });
+    if (existing) throw new ApiError(400, 'Item number already exists.');
+
+    if (data.barcode) {
+      const dup = await prisma.product.findUnique({
+        where: { storeId_barcode: { storeId, barcode: data.barcode } },
+      });
+      if (dup) throw new ApiError(400, 'Barcode already exists.');
     }
 
-    const existing = await prisma.product.findUnique({ where: { itemNumber } });
-    if (existing) {
-      return res.status(400).json({ error: 'Item number already exists' });
-    }
-
-    if (barcode) {
-      const existingBarcode = await prisma.product.findUnique({ where: { barcode } });
-      if (existingBarcode) {
-        return res.status(400).json({ error: 'Barcode already exists' });
-      }
-    }
-
-    const image = req.file ? `/uploads/${req.file.filename}` : null;
-
+    const stockQuantity = data.stockQuantity ?? 0;
     const product = await prisma.product.create({
       data: {
-        itemNumber,
-        barcode: barcode || null,
-        name,
-        category,
-        brand,
-        sellingPrice: parseFloat(sellingPrice),
-        discountPrice: discountPrice ? parseFloat(discountPrice) : null,
-        costPrice: parseFloat(costPrice),
-        stockQuantity: parseInt(stockQuantity || '0'),
-        reorderLevel: parseInt(reorderLevel || '5'),
-        image,
-        description: description || null,
-        status: status || (parseInt(stockQuantity || '0') > 0 ? 'available' : 'out_of_stock'),
+        storeId,
+        itemNumber: data.itemNumber,
+        barcode: data.barcode || null,
+        name: data.name,
+        category: data.category,
+        brand: data.brand,
+        sellingPrice: data.sellingPrice,
+        discountPrice: data.discountPrice ?? null,
+        costPrice: data.costPrice,
+        stockQuantity,
+        reorderLevel: data.reorderLevel ?? 5,
+        image: req.file ? `/uploads/${req.file.filename}` : null,
+        description: data.description ?? null,
+        status: data.status || (stockQuantity > 0 ? 'available' : 'out_of_stock'),
       },
     });
 
+    if (stockQuantity > 0) {
+      await prisma.inventoryTransaction.create({
+        data: {
+          storeId,
+          productId: product.id,
+          type: 'stock_in',
+          quantity: stockQuantity,
+          reference: 'initial',
+          notes: 'Initial stock on product creation',
+        },
+      });
+    }
+
+    await logAudit({ storeId, userId: req.user!.id, action: 'product.create', entityType: 'product', entityId: product.id, details: { itemNumber: product.itemNumber } });
+
     res.status(201).json(product);
-  } catch (error) {
-    console.error('Product create error:', error);
-    res.status(500).json({ error: 'Failed to create product' });
-  }
-});
+  })
+);
 
-productRouter.put('/:id', authorize('admin'), upload.single('image'), async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const {
-      itemNumber, barcode, name, category, brand, sellingPrice,
-      discountPrice, costPrice, stockQuantity, reorderLevel, description, status,
-    } = req.body;
+productRouter.put(
+  '/:id',
+  authorize('admin'),
+  upload.single('image'),
+  validate(updateProductSchema),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
+    const data = req.body;
 
-    const existing = await prisma.product.findUnique({ where: { id } });
-    if (!existing) {
-      return res.status(404).json({ error: 'Product not found' });
+    const existing = await prisma.product.findFirst({ where: { id, storeId } });
+    if (!existing) throw new ApiError(404, 'Product not found');
+
+    if (data.itemNumber && data.itemNumber !== existing.itemNumber) {
+      const dup = await prisma.product.findUnique({
+        where: { storeId_itemNumber: { storeId, itemNumber: data.itemNumber } },
+      });
+      if (dup) throw new ApiError(400, 'Item number already exists.');
     }
-
-    if (itemNumber && itemNumber !== existing.itemNumber) {
-      const dup = await prisma.product.findUnique({ where: { itemNumber } });
-      if (dup) return res.status(400).json({ error: 'Item number already exists' });
-    }
-
-    if (barcode && barcode !== existing.barcode) {
-      const dup = await prisma.product.findUnique({ where: { barcode } });
-      if (dup) return res.status(400).json({ error: 'Barcode already exists' });
+    if (data.barcode && data.barcode !== existing.barcode) {
+      const dup = await prisma.product.findUnique({
+        where: { storeId_barcode: { storeId, barcode: data.barcode } },
+      });
+      if (dup) throw new ApiError(400, 'Barcode already exists.');
     }
 
     const image = req.file ? `/uploads/${req.file.filename}` : existing.image;
 
+    const stockQuantity = data.stockQuantity !== undefined ? data.stockQuantity : existing.stockQuantity;
+
     const product = await prisma.product.update({
       where: { id },
       data: {
-        ...(itemNumber && { itemNumber }),
-        ...(barcode !== undefined && { barcode: barcode || null }),
-        ...(name && { name }),
-        ...(category && { category }),
-        ...(brand && { brand }),
-        ...(sellingPrice && { sellingPrice: parseFloat(sellingPrice) }),
-        ...(discountPrice !== undefined && { discountPrice: discountPrice ? parseFloat(discountPrice) : null }),
-        ...(costPrice && { costPrice: parseFloat(costPrice) }),
-        ...(stockQuantity !== undefined && { stockQuantity: parseInt(stockQuantity) }),
-        ...(reorderLevel && { reorderLevel: parseInt(reorderLevel) }),
+        ...(data.itemNumber !== undefined && { itemNumber: data.itemNumber }),
+        ...(data.barcode !== undefined && { barcode: data.barcode || null }),
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.category !== undefined && { category: data.category }),
+        ...(data.brand !== undefined && { brand: data.brand }),
+        ...(data.sellingPrice !== undefined && { sellingPrice: data.sellingPrice }),
+        ...(data.discountPrice !== undefined && { discountPrice: data.discountPrice ?? null }),
+        ...(data.costPrice !== undefined && { costPrice: data.costPrice }),
+        ...(data.stockQuantity !== undefined && { stockQuantity }),
+        ...(data.reorderLevel !== undefined && { reorderLevel: data.reorderLevel }),
         ...(image && { image }),
-        ...(description !== undefined && { description }),
-        ...(status && { status }),
+        ...(data.description !== undefined && { description: data.description ?? null }),
+        status: data.status || (stockQuantity > 0 ? 'available' : 'out_of_stock'),
       },
     });
 
+    if (data.stockQuantity !== undefined && data.stockQuantity !== existing.stockQuantity) {
+      const delta = data.stockQuantity - existing.stockQuantity;
+      if (delta !== 0) {
+        await prisma.inventoryTransaction.create({
+          data: {
+            storeId,
+            productId: product.id,
+            type: delta > 0 ? 'stock_adjust' : 'stock_adjust',
+            quantity: delta,
+            reference: 'manual',
+            notes: 'Stock adjusted during product update',
+          },
+        });
+      }
+    }
+
+    await logAudit({ storeId, userId: req.user!.id, action: 'product.update', entityType: 'product', entityId: product.id, details: { itemNumber: product.itemNumber } });
+
     res.json(product);
-  } catch (error) {
-    console.error('Product update error:', error);
-    res.status(500).json({ error: 'Failed to update product' });
-  }
-});
+  })
+);
 
-productRouter.delete('/:id', authorize('admin'), async (req: AuthRequest, res: Response) => {
-  try {
-    const id = parseInt(req.params.id);
-    const product = await prisma.product.findUnique({ where: { id } });
+productRouter.delete(
+  '/:id',
+  authorize('admin'),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id, 10);
+    const storeId = req.user!.storeId;
 
-    if (!product) {
-      return res.status(404).json({ error: 'Product not found' });
+    const product = await prisma.product.findFirst({ where: { id, storeId } });
+    if (!product) throw new ApiError(404, 'Product not found');
+
+    const usedInInvoices = await prisma.invoiceItem.count({ where: { productId: id } });
+    if (usedInInvoices > 0) {
+      throw new ApiError(400, 'Cannot delete a product that appears on invoices. Set it to out of stock instead.');
     }
 
     await prisma.product.delete({ where: { id } });
-    res.json({ message: 'Product deleted successfully' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete product' });
-  }
-});
+    await logAudit({ storeId, userId: req.user!.id, action: 'product.delete', entityType: 'product', entityId: id, details: { itemNumber: product.itemNumber } });
+
+    res.json({ message: 'Product deleted.' });
+  })
+);
