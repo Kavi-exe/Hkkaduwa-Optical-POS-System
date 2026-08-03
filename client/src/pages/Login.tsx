@@ -61,10 +61,10 @@ export default function LoginPage() {
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-50 dark:from-gray-950 dark:via-gray-900 dark:to-gray-950 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary-200 dark:shadow-primary-900/30">
-            <Store className="w-8 h-8 text-white" />
+          <div className="mx-auto mb-4 flex h-20 w-52 items-center justify-center overflow-hidden rounded-2xl bg-[#A9A9A9] p-2 shadow-lg shadow-primary-200 dark:bg-[#A9A9A9] dark:shadow-primary-900/30">
+            <img src="/logo.png" alt="Hikkaduwa Optical logo" className="h-30 w-40 object-contain" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Opticals POS</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Hikkaduwa Optical</h1>
           <p className="text-sm text-gray-500 mt-1">Point of Sale System</p>
         </div>
 
@@ -144,17 +144,17 @@ export default function LoginPage() {
 
           {!isProd && (
             <div className="mt-6 p-4 bg-gray-50 dark:bg-[#111111] rounded-lg">
-              <p className="text-xs font-medium text-gray-500 uppercase mb-2">Development Demo Credentials</p>
+              <p className="text-xs font-medium text-gray-500 uppercase mb-2"> </p>
               <div className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
-                <p><span className="font-medium">Admin:</span> admin / admin123</p>
-                <p><span className="font-medium">Cashier:</span> cashier / cashier123</p>
+                <p><span className="font-medium"></span> </p>
+                <p><span className="font-medium"></span> </p>
               </div>
             </div>
           )}
         </div>
 
         <p className="text-center text-xs text-gray-400 mt-6">
-          &copy; {new Date().getFullYear()} Opticals POS. All rights reserved.
+          &copy; {new Date().getFullYear()} Ceylonforce Holdings PVT LTD. All rights reserved.
         </p>
       </div>
     </div>

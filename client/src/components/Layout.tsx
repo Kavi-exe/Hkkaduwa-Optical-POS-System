@@ -3,7 +3,7 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import {
   LayoutDashboard, ShoppingCart, Package, FileText, BarChart3,
-  Settings, LogOut, Menu, X, Store, Sun, Moon, ChevronDown,
+  Settings, LogOut, Menu, X, Sun, Moon, ChevronDown,
 } from 'lucide-react'
 
 const navItems = [
@@ -35,16 +35,10 @@ export default function Layout() {
   const filteredNav = navItems.filter((item) => user && item.roles.includes(user.role))
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-black">
+    <div className="flex h-screen overflow-hidden bg-[#D3D3D3] dark:bg-black">
       <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-[#0a0a0a] border-r border-gray-100 dark:border-gray-800 transform transition-transform duration-200 lg:translate-x-0 lg:static lg:inset-auto ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex items-center gap-3 px-6 h-16 border-b border-gray-100 dark:border-gray-800">
-          <div className="w-9 h-9 bg-primary-600 rounded-lg flex items-center justify-center">
-            <Store className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <h1 className="text-sm font-bold text-gray-900 dark:text-white">{store?.name || 'Opticals'}</h1>
-            <p className="text-xs text-gray-500">POS System</p>
-          </div>
+        <div className="flex items-center px-6 h-24 border-b border-gray-100 dark:border-gray-800">
+          <img src="/logo.png" alt={store?.name || 'Opticals'} className="h-28 w-auto object-contain" />
         </div>
 
         <nav className="p-4 space-y-1">
