@@ -155,6 +155,7 @@ export default function ProductsPage() {
           <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); setPage(1) }} className="input-field text-sm py-2 w-36">
             <option value="">All Status</option>
             <option value="available">Available</option>
+            <option value="low_stock">Low Stock</option>
             <option value="out_of_stock">Out of Stock</option>
           </select>
         </div>

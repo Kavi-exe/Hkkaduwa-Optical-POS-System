@@ -207,6 +207,14 @@ describe('Hikkaduwa Opticals POS API', () => {
       expect(itemNumbers).toContain('P-1001');
     });
 
+    it('filters products by low-stock status', async () => {
+      await createProduct(agentFor(serverToken), 'P-LOW-1', { stockQuantity: 2, reorderLevel: 5 });
+
+      const res = await agentFor(serverToken).get('/api/products?status=low_stock');
+      expect(res.status).toBe(200);
+      expect(res.body.products.some((p: any) => p.itemNumber === 'P-LOW-1')).toBe(true);
+    });
+
     it('enforces tenant isolation for product access', async () => {
       const listA = await agentFor(serverToken).get('/api/products');
       const firstProduct = listA.body.products[0];

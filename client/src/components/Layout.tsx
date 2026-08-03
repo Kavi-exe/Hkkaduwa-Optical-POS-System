@@ -36,7 +36,7 @@ export default function Layout() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#D3D3D3] dark:bg-black">
-      <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-[#0a0a0a] border-r border-gray-100 dark:border-gray-800 transform transition-transform duration-200 lg:translate-x-0 lg:static lg:inset-auto ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#D0D0D0] dark:bg-[#0a0a0a] border-r border-gray-100 dark:border-gray-800 transform transition-transform duration-200 lg:translate-x-0 lg:static lg:inset-auto ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex items-center px-6 h-24 border-b border-gray-100 dark:border-gray-800">
           <img src="/logo.png" alt={store?.name || 'Opticals'} className="h-28 w-auto object-contain" />
         </div>

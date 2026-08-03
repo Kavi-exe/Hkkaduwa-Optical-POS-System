@@ -29,19 +29,22 @@ productRouter.get(
     }
     if (category) where.category = String(category);
     if (brand) where.brand = String(brand);
-    if (status) where.status = String(status);
+    if (status && status !== 'low_stock') where.status = String(status);
 
-    const [products, total] = await Promise.all([
-      prisma.product.findMany({
-        where,
-        skip: pagination.skip,
-        take: pagination.take,
-        orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.product.count({ where }),
-    ]);
+    const baseProducts = await prisma.product.findMany({
+      where,
+      orderBy: { updatedAt: 'desc' },
+    });
 
-    res.json({ products, pagination: paginationMeta(pagination, total) });
+    let products = baseProducts;
+    if (status === 'low_stock') {
+      products = baseProducts.filter((product) => product.status !== 'out_of_stock' && product.stockQuantity <= product.reorderLevel);
+    }
+
+    const total = products.length;
+    const paginatedProducts = products.slice(pagination.skip, pagination.skip + pagination.take);
+
+    res.json({ products: paginatedProducts, pagination: paginationMeta(pagination, total) });
   })
 );
 
