@@ -4,6 +4,7 @@ import LoginPage from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import POSPage from './pages/POS'
 import ProductsPage from './pages/Products'
+import PrescriptionsPage from './pages/Prescriptions'
 import InvoiceHistory from './pages/InvoiceHistory'
 import RevenueReports from './pages/RevenueReports'
 import Settings from './pages/Settings'
@@ -36,6 +37,7 @@ export default function App() {
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="pos" element={<POSPage />} />
         <Route path="products" element={<ProtectedRoute adminOnly><ProductsPage /></ProtectedRoute>} />
+        <Route path="prescriptions" element={<PrescriptionsPage />} />
         <Route path="invoices" element={<InvoiceHistory />} />
         <Route path="reports" element={<ProtectedRoute adminOnly><RevenueReports /></ProtectedRoute>} />
         <Route path="settings" element={<Settings />} />

@@ -109,6 +109,32 @@ export const createCustomerSchema = z.object({
 export const updateCustomerSchema = createCustomerSchema.partial();
 
 // ---------------------------------------------------------------------------
+// Prescriptions
+// ---------------------------------------------------------------------------
+const optionalRxNumber = z.coerce.number().finite().nullable().optional();
+const optionalAxis = z.coerce.number().int().min(0, 'Axis must be between 0 and 360').max(360, 'Axis must be between 0 and 360').nullable().optional();
+
+export const createPrescriptionSchema = z.object({
+  patientName: z.string().trim().min(1, 'Patient name is required').max(120),
+  patientAge: z.coerce.number().int().min(0, 'Age must be non-negative').max(130).nullable().optional(),
+  customerId: z.coerce.number().int().positive().nullable().optional(),
+  invoiceId: z.coerce.number().int().positive().nullable().optional(),
+  date: z.coerce.date().optional(),
+  odSphere: optionalRxNumber,
+  odCylinder: optionalRxNumber,
+  odAxis: optionalAxis,
+  osSphere: optionalRxNumber,
+  osCylinder: optionalRxNumber,
+  osAxis: optionalAxis,
+  addValue: optionalRxNumber,
+  pd: optionalRxNumber,
+  notes: z.string().trim().max(1000).nullable().optional(),
+  optician: z.string().trim().max(120).nullable().optional(),
+});
+
+export const updatePrescriptionSchema = createPrescriptionSchema.partial();
+
+// ---------------------------------------------------------------------------
 // Categories
 // ---------------------------------------------------------------------------
 export const createCategorySchema = z.object({

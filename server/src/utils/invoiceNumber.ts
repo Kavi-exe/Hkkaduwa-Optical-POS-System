@@ -33,6 +33,17 @@ export async function generateHoldingNumber(tx: Prisma.TransactionClient, storeI
   return `HLD-${pad(seq, 6)}`;
 }
 
+/** Generate a unique, daily-reset, per-store prescription number. */
+export async function generatePrescriptionNumber(tx: Prisma.TransactionClient, storeId: number): Promise<string> {
+  const today = new Date();
+  const yyyy = today.getFullYear().toString();
+  const mm = (today.getMonth() + 1).toString().padStart(2, '0');
+  const dd = today.getDate().toString().padStart(2, '0');
+  const name = `RX-${yyyy}${mm}${dd}`;
+  const seq = await nextSequence(tx, storeId, name);
+  return `${name}-${pad(seq, 4)}`;
+}
+
 /** Counters for the current sequence (not used at runtime; exposed for tooling). */
 export async function currentSequenceValue(storeId: number, name: string): Promise<number> {
   const seq = await prisma.sequence.findUnique({ where: { storeId_name: { storeId, name } } });

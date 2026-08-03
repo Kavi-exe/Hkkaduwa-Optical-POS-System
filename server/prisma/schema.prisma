@@ -34,6 +34,7 @@ model Store {
   holdingSales  HoldingSale[]
   auditLogs     AuditLog[]
   sequences     Sequence[]
+  prescriptions Prescription[]
 }
 
 model User {
@@ -95,6 +96,7 @@ model Customer {
   updatedAt     DateTime  @updatedAt
   store         Store     @relation(fields: [storeId], references: [id])
   invoices      Invoice[]
+  prescriptions Prescription[]
 
   @@index([storeId, updatedAt])
 }
@@ -122,6 +124,7 @@ model Invoice {
   customer      Customer?       @relation(fields: [customerId], references: [id])
   items         InvoiceItem[]
   revenueLogs   RevenueLog[]
+  prescriptions Prescription[]
 
   @@unique([storeId, invoiceNumber])
   @@index([storeId, createdAt])
@@ -140,6 +143,36 @@ model InvoiceItem {
   createdAt   DateTime  @default(now())
   invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   product     Product   @relation(fields: [productId], references: [id])
+}
+
+model Prescription {
+  id                 Int       @id @default(autoincrement())
+  storeId            Int
+  prescriptionNumber String
+  customerId         Int?
+  invoiceId          Int?
+  patientName        String
+  patientAge         Int?
+  date               DateTime  @default(now())
+  odSphere           Float?
+  odCylinder         Float?
+  odAxis             Int?
+  osSphere           Float?
+  osCylinder         Float?
+  osAxis             Int?
+  addValue           Float?
+  pd                 Float?
+  notes              String?
+  optician           String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  store              Store     @relation(fields: [storeId], references: [id])
+  customer           Customer? @relation(fields: [customerId], references: [id])
+  invoice            Invoice?  @relation(fields: [invoiceId], references: [id])
+
+  @@unique([storeId, prescriptionNumber])
+  @@index([storeId, createdAt])
+  @@index([storeId, customerId])
 }
 
 model Category {

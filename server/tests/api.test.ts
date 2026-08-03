@@ -320,4 +320,121 @@ describe('Hikkaduwa Opticals POS API', () => {
       expect(actions).toContain('invoice.create');
     });
   });
+
+  describe('prescriptions', () => {
+    it('creates, lists, updates and deletes a prescription', async () => {
+      const agent = agentFor(serverToken);
+
+      const create = await agent.post('/api/prescriptions').send({
+        patientName: 'Nimal Perera',
+        patientAge: 45,
+        odSphere: -1.25,
+        odCylinder: -0.5,
+        odAxis: 180,
+        osSphere: -0.75,
+        addValue: 2,
+        pd: 62,
+        optician: 'Dr. Silva',
+      });
+      expect(create.status).toBe(201);
+      expect(create.body.patientName).toBe('Nimal Perera');
+      expect(create.body.odSphere).toBe(-1.25);
+
+      const list = await agent.get('/api/prescriptions');
+      expect(list.status).toBe(200);
+      expect(list.body.prescriptions.length).toBeGreaterThan(0);
+
+      const search = await agent.get('/api/prescriptions?search=Nimal');
+      expect(search.status).toBe(200);
+      expect(search.body.prescriptions[0].patientName).toBe('Nimal Perera');
+
+      const upd = await agent.put(`/api/prescriptions/${create.body.id}`).send({ osCylinder: -0.75, notes: 'Progressive lenses' });
+      expect(upd.status).toBe(200);
+      expect(upd.body.osCylinder).toBe(-0.75);
+      expect(upd.body.notes).toBe('Progressive lenses');
+
+      const del = await agent.delete(`/api/prescriptions/${create.body.id}`);
+      expect(del.status).toBe(200);
+    });
+
+    it('links a prescription to a customer and invoice of the same store', async () => {
+      const agent = agentFor(serverToken);
+      const customer = await agent.post('/api/customers').send({ name: 'Rx Customer' });
+      const product = await createProduct(agent, 'P-RX-1', { sellingPrice: 15000, stockQuantity: 3 });
+      const invoice = await agent.post('/api/invoices').send({ items: [{ productId: product.id, quantity: 1 }] });
+
+      const res = await agent.post('/api/prescriptions').send({
+        patientName: 'Rx Patient',
+        customerId: customer.body.id,
+        invoiceId: invoice.body.id,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.customerId).toBe(customer.body.id);
+      expect(res.body.invoiceId).toBe(invoice.body.id);
+
+      const got = await agent.get(`/api/prescriptions/${res.body.id}`);
+      expect(got.body.customer.name).toBe('Rx Customer');
+      expect(got.body.invoice.invoiceNumber).toBeTruthy();
+    });
+
+    it('rejects a prescription referencing another store customer or invoice', async () => {
+      const other = await registerStore('D');
+      const otherCustomer = await agentFor(other.token).post('/api/customers').send({ name: 'Other Store Customer' });
+
+      const res = await agentFor(serverToken).post('/api/prescriptions').send({
+        patientName: 'Cross Tenant',
+        customerId: otherCustomer.body.id,
+      });
+      expect(res.status).toBe(400);
+    });
+
+    it('enforces tenant isolation for prescriptions', async () => {
+      const agent = agentFor(serverToken);
+      const create = await agent.post('/api/prescriptions').send({ patientName: 'Isolated Patient' });
+      const other = await registerStore('E');
+      const denied = await agentFor(other.token).get(`/api/prescriptions/${create.body.id}`);
+      expect(denied.status).toBe(404);
+    });
+
+    it('assigns a unique prescription number, supports lookup by number and records history', async () => {
+      const agent = agentFor(serverToken);
+
+      const create = await agent.post('/api/prescriptions').send({ patientName: 'Numbered Patient' });
+      expect(create.status).toBe(201);
+      expect(create.body.prescriptionNumber).toMatch(/^RX-\d{8}-\d{4}$/);
+
+      const byNumber = await agent.get(`/api/prescriptions/number/${create.body.prescriptionNumber}`);
+      expect(byNumber.status).toBe(200);
+      expect(byNumber.body.id).toBe(create.body.id);
+      expect(byNumber.body.patientName).toBe('Numbered Patient');
+
+      const search = await agent.get(`/api/prescriptions?search=${create.body.prescriptionNumber}`);
+      expect(search.status).toBe(200);
+      expect(search.body.prescriptions[0].id).toBe(create.body.id);
+
+      const upd = await agent.put(`/api/prescriptions/${create.body.id}`).send({ notes: 'History note' });
+      expect(upd.status).toBe(200);
+
+      const history = await agent.get(`/api/prescriptions/${create.body.id}/history`);
+      expect(history.status).toBe(200);
+      const actions = history.body.history.map((h: any) => h.action);
+      expect(actions).toContain('prescription.create');
+      expect(actions).toContain('prescription.update');
+
+      const second = await agent.post('/api/prescriptions').send({ patientName: 'Second Patient' });
+      expect(second.body.prescriptionNumber).not.toBe(create.body.prescriptionNumber);
+    });
+
+    it('does not leak prescriptions by number across tenants', async () => {
+      const agent = agentFor(serverToken);
+      const create = await agent.post('/api/prescriptions').send({ patientName: 'Tenant Number Patient' });
+      const other = await registerStore('F');
+
+      const denied = await agentFor(other.token).get(`/api/prescriptions/number/${create.body.prescriptionNumber}`);
+      expect(denied.status).toBe(404);
+
+      const missing = await agent.get('/api/prescriptions/number/RX-99999999-9999');
+      expect(missing.status).toBe(404);
+    });
+  });
 });

@@ -3,13 +3,14 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import {
   LayoutDashboard, ShoppingCart, Package, FileText, BarChart3,
-  Settings, LogOut, Menu, X, Sun, Moon, ChevronDown,
+  Settings, LogOut, Menu, X, Sun, Moon, ChevronDown, Glasses,
 } from 'lucide-react'
 
 const navItems = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'cashier'] },
   { path: '/pos', label: 'POS Sales', icon: ShoppingCart, roles: ['admin', 'cashier'] },
   { path: '/products', label: 'Products', icon: Package, roles: ['admin'] },
+  { path: '/prescriptions', label: 'Prescriptions', icon: Glasses, roles: ['admin', 'cashier'] },
   { path: '/invoices', label: 'Invoices', icon: FileText, roles: ['admin', 'cashier'] },
   { path: '/reports', label: 'Reports', icon: BarChart3, roles: ['admin'] },
   { path: '/settings', label: 'Settings', icon: Settings, roles: ['admin', 'cashier'] },

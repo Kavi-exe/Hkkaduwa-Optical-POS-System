@@ -85,6 +85,18 @@ export const api = {
     create: (data: any) => request<any>('/customers', { method: 'POST', body: data }),
     update: (id: number, data: any) => request<any>(`/customers/${id}`, { method: 'PUT', body: data }),
   },
+  prescriptions: {
+    list: (params?: Record<string, string>) => {
+      const qs = params ? '?' + new URLSearchParams(params).toString() : ''
+      return request<{ prescriptions: any[]; pagination: any }>(`/prescriptions${qs}`)
+    },
+    get: (id: number) => request<any>(`/prescriptions/${id}`),
+    getByNumber: (num: string) => request<any>(`/prescriptions/number/${encodeURIComponent(num)}`),
+    history: (id: number) => request<{ prescription: any; history: any[] }>(`/prescriptions/${id}/history`),
+    create: (data: any) => request<any>('/prescriptions', { method: 'POST', body: data }),
+    update: (id: number, data: any) => request<any>(`/prescriptions/${id}`, { method: 'PUT', body: data }),
+    delete: (id: number) => request<any>(`/prescriptions/${id}`, { method: 'DELETE' }),
+  },
   categories: {
     list: () => request<any[]>('/categories'),
     create: (data: any) => request<any>('/categories', { method: 'POST', body: data }),

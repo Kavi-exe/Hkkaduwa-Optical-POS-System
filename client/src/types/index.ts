@@ -4,10 +4,14 @@ export interface Store {
   id: number
   name: string
   slug: string
+  address?: string | null
+  phone?: string | null
+  email?: string | null
   currency: string
   taxEnabled: boolean
   taxRate: number
   plan: string
+  receiptFooter?: string | null
 }
 
 export interface StoreSettings extends Store {
