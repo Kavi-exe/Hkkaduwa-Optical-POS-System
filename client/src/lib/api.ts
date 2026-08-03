@@ -18,7 +18,10 @@ async function request<T>(endpoint: string, options: Omit<RequestInit, 'body'> &
   }
 
   const headers = config.headers as Record<string, string>
-  if (headers && headers['Content-Type'] === 'multipart/form-data') {
+  if (body instanceof FormData && headers) {
+    // FormData must send its own multipart Content-Type with the boundary.
+    // A pre-set header (e.g. application/json) corrupts the request and makes
+    // the server hang or reject the upload.
     delete headers['Content-Type']
   }
 

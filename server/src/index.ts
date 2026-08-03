@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import path from 'path';
 import { env } from './utils/env';
 import { logger } from './utils/logger';
 import { errorHandler, notFoundHandler } from './utils/errors';
@@ -36,7 +35,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(requestLogger);
 
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/uploads', express.static(env.uploadDir));
 
 // Health check (also verifies DB connectivity)
 app.get('/api/health', async (_req, res) => {

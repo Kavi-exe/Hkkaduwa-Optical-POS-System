@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import prisma from '../utils/prisma';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
-import { upload } from '../utils/upload';
+import { upload, discardFailedUploads, removeUploadedFile } from '../utils/upload';
 import { validate } from '../middleware/validate';
 import { asyncHandler, ApiError } from '../utils/errors';
 import { parsePagination, paginationMeta } from '../utils/pagination';
@@ -84,6 +84,7 @@ productRouter.post(
   '/',
   authorize('admin'),
   upload.single('image'),
+  discardFailedUploads,
   validate(createProductSchema),
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const storeId = req.user!.storeId;
@@ -144,6 +145,7 @@ productRouter.put(
   '/:id',
   authorize('admin'),
   upload.single('image'),
+  discardFailedUploads,
   validate(updateProductSchema),
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = parseInt(req.params.id, 10);
@@ -189,6 +191,11 @@ productRouter.put(
       },
     });
 
+    // Replace the old image only after the update succeeded.
+    if (req.file && existing.image) {
+      removeUploadedFile(existing.image);
+    }
+
     if (data.stockQuantity !== undefined && data.stockQuantity !== existing.stockQuantity) {
       const delta = data.stockQuantity - existing.stockQuantity;
       if (delta !== 0) {
@@ -226,8 +233,13 @@ productRouter.delete(
       throw new ApiError(400, 'Cannot delete a product that appears on invoices. Set it to out of stock instead.');
     }
 
-    await prisma.product.delete({ where: { id } });
+    // Remove the product's own bookkeeping rows (initial stock in, adjustments).
+    await prisma.$transaction([
+      prisma.inventoryTransaction.deleteMany({ where: { productId: id } }),
+      prisma.product.delete({ where: { id } }),
+    ]);
     await logAudit({ storeId, userId: req.user!.id, action: 'product.delete', entityType: 'product', entityId: id, details: { itemNumber: product.itemNumber } });
+    removeUploadedFile(product.image);
 
     res.json({ message: 'Product deleted.' });
   })

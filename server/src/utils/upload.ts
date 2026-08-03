@@ -1,10 +1,36 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { Request, Response, NextFunction } from 'express';
+import { ApiError } from './errors';
+import { env } from './env';
 
-const uploadDir = path.join(__dirname, '../../uploads');
+const uploadDir = env.uploadDir;
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+/** Best-effort removal of an uploaded file by its public URL (e.g. /uploads/x.png). */
+export function removeUploadedFile(imageUrl: string | null | undefined): void {
+  if (!imageUrl || !imageUrl.startsWith('/uploads/')) return;
+  const fileName = path.basename(imageUrl);
+  if (!fileName) return;
+  fs.unlink(path.join(uploadDir, fileName), () => {});
+}
+
+/**
+ * Place directly after multer: if the rest of the request fails (validation,
+ * duplicate, DB error), the just-uploaded file is removed so failed uploads
+ * never leak junk into the uploads directory.
+ */
+export function discardFailedUploads(req: Request, res: Response, next: NextFunction) {
+  res.on('finish', () => {
+    const file = (req as Request & { file?: Express.Multer.File }).file;
+    if (file && res.statusCode >= 400) {
+      fs.unlink(file.path, () => {});
+    }
+  });
+  next();
 }
 
 const storage = multer.diskStorage({
@@ -23,12 +49,12 @@ const fileFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterC
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Only JPEG, PNG, and WebP images are allowed'));
+    cb(new ApiError(400, 'Only JPEG, PNG, and WebP images are allowed'));
   }
 };
 
 export const upload = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: env.maxFileSize },
 });

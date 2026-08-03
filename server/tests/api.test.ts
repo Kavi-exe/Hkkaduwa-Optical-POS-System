@@ -1,7 +1,28 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import fs from 'fs';
+import path from 'path';
 import app from '../src/index';
 import prisma from '../src/utils/prisma';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=',
+  'base64'
+);
+const uploadsDir = path.join(__dirname, '../uploads');
+
+function countPngs(): number {
+  return fs.readdirSync(uploadsDir).filter((f) => f.endsWith('.png')).length;
+}
+
+async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (check()) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return check();
+}
 
 let serverToken: string;
 let serverStore: any;
@@ -102,6 +123,61 @@ describe('Hikkaduwa Opticals POS API', () => {
       expect(product.itemNumber).toBe('P-1001');
       expect(product.sellingPrice).toBe(5000);
       expect(product.stockQuantity).toBe(20);
+    });
+
+    it('creates a product with an uploaded image', async () => {
+      const agent = agentFor(serverToken);
+      const res = await agent
+        .post('/api/products')
+        .field('itemNumber', 'P-IMG-1')
+        .field('name', 'Image Lens')
+        .field('category', 'Lenses')
+        .field('brand', 'TestBrand')
+        .field('sellingPrice', '6000')
+        .field('costPrice', '2500')
+        .field('stockQuantity', '10')
+        .attach('image', PNG, { filename: 'lens.png', contentType: 'image/png' });
+
+      expect(res.status).toBe(201);
+      expect(res.body.image).toMatch(/^\/uploads\/product-[\w-]+\.png$/);
+      const fileName = path.basename(res.body.image);
+      expect(fs.existsSync(path.join(uploadsDir, fileName))).toBe(true);
+
+      const del = await agent.delete(`/api/products/${res.body.id}`);
+      expect(del.status).toBe(200);
+      expect(await waitFor(() => !fs.existsSync(path.join(uploadsDir, fileName)))).toBe(true);
+    });
+
+    it('rejects a non-image upload with 400', async () => {
+      const res = await agentFor(serverToken)
+        .post('/api/products')
+        .field('itemNumber', 'P-BAD-IMG')
+        .field('name', 'Bad Image')
+        .field('category', 'Lenses')
+        .field('brand', 'TestBrand')
+        .field('sellingPrice', '6000')
+        .field('costPrice', '2500')
+        .field('stockQuantity', '10')
+        .attach('image', Buffer.from('not an image'), { filename: 'notes.txt', contentType: 'text/plain' });
+      expect(res.status).toBe(400);
+    });
+
+    it('cleans up the uploaded file when product creation fails', async () => {
+      await createProduct(agentFor(serverToken), 'P-DUP', {});
+      const before = countPngs();
+      const res = await agentFor(serverToken)
+        .post('/api/products')
+        .field('itemNumber', 'P-DUP')
+        .field('name', 'Duplicate')
+        .field('category', 'Lenses')
+        .field('brand', 'TestBrand')
+        .field('sellingPrice', '6000')
+        .field('costPrice', '2500')
+        .field('stockQuantity', '10')
+        .attach('image', PNG, { filename: 'dup.png', contentType: 'image/png' });
+
+      expect(res.status).toBe(400);
+      expect(await waitFor(() => countPngs() === before)).toBe(true);
     });
 
     it('blocks cashiers from creating products', async () => {

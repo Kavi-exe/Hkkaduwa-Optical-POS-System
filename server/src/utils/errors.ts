@@ -34,8 +34,14 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   }
 
   if (err instanceof Error && err.name === 'MulterError') {
-    const message = err.message === 'File too large' ? 'File is too large (max 5MB)' : err.message;
+    const message = err.message === 'File too large' ? 'File is too large' : err.message;
     return res.status(400).json({ error: message });
+  }
+
+  // Body-parser errors (malformed JSON, oversized body, truncated multipart).
+  if (err instanceof Error && (err as any).statusCode && (err as any).statusCode >= 400 && (err as any).statusCode < 500) {
+    const message = (err as any).type === 'entity.parse.failed' ? 'Malformed request body' : err.message;
+    return res.status((err as any).statusCode).json({ error: message });
   }
 
   logger.error('Unhandled error', { error: err instanceof Error ? err.message : String(err) });
