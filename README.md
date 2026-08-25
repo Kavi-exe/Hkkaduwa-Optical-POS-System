@@ -144,6 +144,8 @@ All endpoints except `/api/health`, `/api/auth/login`, and `/api/auth/register` 
 | GET    | `/api/reports/*`            | Reports                    | Admin  |
 | GET/POST/DELETE | `/api/holding`      | Held sales                 | JWT    |
 | GET/PUT | `/api/settings`            | Store settings & tax       | JWT / Admin |
+| POST    | `/api/settings/reset-dashboard` | Clear all sales analytics (invoices, revenue logs, sale records) and restart invoice numbering. Stock untouched | Admin |
+| POST    | `/api/settings/reset-invoices`  | Delete all invoice history and sale records; restart invoice numbering | Admin |
 | GET    | `/api/audit`                | Audit log                  | Admin  |
 | GET    | `/api/backup`               | Full store data export     | Admin  |
 | GET    | `/api/health`               | Health + DB ping           | Public |

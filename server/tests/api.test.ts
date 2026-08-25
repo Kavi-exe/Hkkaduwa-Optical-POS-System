@@ -292,6 +292,58 @@ describe('Hikkaduwa Opticals POS API', () => {
     });
   });
 
+  describe('calculation edge cases', () => {
+    let productId: number;
+
+    beforeAll(async () => {
+      const product = await createProduct(agentFor(serverToken), 'P-CALC-1', { sellingPrice: 1000, costPrice: 400, stockQuantity: 50 });
+      productId = product.id;
+    });
+
+    it('caps a per-item discount at the line total (no negative line prices)', async () => {
+      const res = await agentFor(serverToken).post('/api/invoices').send({
+        items: [{ productId, quantity: 2, discount: 99999 }],
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.subtotal).toBe(0);
+      expect(res.body.itemDiscount).toBe(2000);
+      expect(res.body.items[0].totalPrice).toBe(0);
+      expect(res.body.grandTotal).toBe(0);
+    });
+
+    it('caps the invoice-level discount at the subtotal (no negative grand total)', async () => {
+      const res = await agentFor(serverToken).post('/api/invoices').send({
+        items: [{ productId, quantity: 2 }],
+        discount: 99999,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.subtotal).toBe(2000);
+      expect(res.body.discount).toBe(2000);
+      expect(res.body.grandTotal).toBe(0);
+    });
+
+    it('apportions the invoice-level discount in the profit report', async () => {
+      const store = await registerStore('PR');
+      const agent = agentFor(store.token);
+      const product = await createProduct(agent, 'P-PROFIT-1', { sellingPrice: 2000, costPrice: 800, stockQuantity: 20 });
+
+      const created = await agent.post('/api/invoices').send({
+        items: [{ productId: product.id, quantity: 2 }],
+        discount: 1000,
+      });
+      expect(created.status).toBe(201);
+      expect(created.body.subtotal).toBe(4000);
+      expect(created.body.discount).toBe(1000);
+
+      const profit = await agent.get('/api/reports/profit');
+      expect(profit.status).toBe(200);
+      expect(profit.body.totalRevenue).toBe(3000);
+      expect(profit.body.totalCost).toBe(1600);
+      expect(profit.body.totalProfit).toBe(1400);
+      expect(profit.body.productProfits[0].profit).toBe(1400);
+    });
+  });
+
   describe('store settings', () => {
     it('updates tax settings and applies them to new invoices', async () => {
       const agent = agentFor(serverToken);
@@ -435,6 +487,107 @@ describe('Hikkaduwa Opticals POS API', () => {
 
       const missing = await agent.get('/api/prescriptions/number/RX-99999999-9999');
       expect(missing.status).toBe(404);
+    });
+
+    it('returns 404 (not a crash) for a non-numeric prescription id', async () => {
+      const res = await agentFor(serverToken).get('/api/prescriptions/not-a-number');
+      expect(res.status).toBe(404);
+    });
+
+    it('allows cashiers to create prescriptions but blocks them from deleting', async () => {
+      const store = await registerStore('RX');
+      const agent = agentFor(store.token);
+      await request(app)
+        .post('/api/users')
+        .set('Authorization', `Bearer ${store.token}`)
+        .send({ username: 'rx_cashier', password: 'password123', fullName: 'Rx Cashier', role: 'cashier' })
+        .expect(201);
+
+      const login = await request(app).post('/api/auth/login').send({ username: 'rx_cashier', password: 'password123' });
+      const cashier = agentFor(login.body.token);
+
+      const create = await cashier.post('/api/prescriptions').send({ patientName: 'Cashier Rx Patient' });
+      expect(create.status).toBe(201);
+
+      const del = await cashier.delete(`/api/prescriptions/${create.body.id}`);
+      expect(del.status).toBe(403);
+
+      const stillThere = await agent.get(`/api/prescriptions/${create.body.id}`);
+      expect(stillThere.status).toBe(200);
+
+      const adminDelete = await agent.delete(`/api/prescriptions/${create.body.id}`);
+      expect(adminDelete.status).toBe(200);
+    });
+  });
+
+  describe('store data reset', () => {
+    it('resets the dashboard: clears invoices, keeps stock and restarts numbering', async () => {
+      const agent = agentFor(serverToken);
+      const product = await createProduct(agent, 'P-RESET-1', { sellingPrice: 1000, costPrice: 400, stockQuantity: 10 });
+
+      const created = await agent.post('/api/invoices').send({ items: [{ productId: product.id, quantity: 2 }] });
+      expect(created.status).toBe(201);
+
+      const statsBefore = await agent.get('/api/dashboard/stats');
+      expect(statsBefore.body.totalInvoices).toBeGreaterThan(0);
+
+      const res = await agent.post('/api/settings/reset-dashboard');
+      expect(res.status).toBe(200);
+      expect(res.body.deleted.invoices).toBeGreaterThan(0);
+
+      const statsAfter = await agent.get('/api/dashboard/stats');
+      expect(statsAfter.body.totalInvoices).toBe(0);
+
+      const productAfter = await agent.get(`/api/products/${product.id}`);
+      expect(productAfter.body.stockQuantity).toBe(8);
+
+      const nextInvoice = await agent.post('/api/invoices').send({ items: [{ productId: product.id, quantity: 1 }] });
+      expect(nextInvoice.status).toBe(201);
+      expect(nextInvoice.body.invoiceNumber).toMatch(/^INV-\d{8}-0001$/);
+    });
+
+    it('resets invoice history through the invoice endpoint', async () => {
+      const agent = agentFor(serverToken);
+      const product = await createProduct(agent, 'P-RESET-2', { sellingPrice: 500, stockQuantity: 5 });
+      await agent.post('/api/invoices').send({ items: [{ productId: product.id, quantity: 1 }] }).expect(201);
+
+      const list = await agent.get('/api/invoices');
+      expect(list.body.pagination.total).toBeGreaterThan(0);
+
+      const res = await agent.post('/api/settings/reset-invoices');
+      expect(res.status).toBe(200);
+      expect(res.body.deleted.invoices).toBeGreaterThan(0);
+
+      const listAfter = await agent.get('/api/invoices');
+      expect(listAfter.body.pagination.total).toBe(0);
+    });
+
+    it('keeps customers, products and prescriptions intact on reset', async () => {
+      const agent = agentFor(serverToken);
+      const customer = await agent.post('/api/customers').send({ name: 'Kept Customer' });
+      const product = await createProduct(agent, 'P-RESET-3', { sellingPrice: 100, stockQuantity: 3 });
+      const rx = await agent.post('/api/prescriptions').send({ patientName: 'Kept Patient', customerId: customer.body.id });
+
+      await agent.post('/api/settings/reset-dashboard').expect(200);
+
+      expect((await agent.get(`/api/customers/${customer.body.id}`)).status).toBe(200);
+      expect((await agent.get(`/api/products/${product.id}`)).status).toBe(200);
+      expect((await agent.get(`/api/prescriptions/${rx.body.id}`)).status).toBe(200);
+    });
+
+    it('blocks cashiers from resetting sales data', async () => {
+      const store = await registerStore('RS');
+      await request(app)
+        .post('/api/users')
+        .set('Authorization', `Bearer ${store.token}`)
+        .send({ username: 'rs_cashier', password: 'password123', fullName: 'Rs Cashier', role: 'cashier' })
+        .expect(201);
+
+      const login = await request(app).post('/api/auth/login').send({ username: 'rs_cashier', password: 'password123' });
+      const cashier = agentFor(login.body.token);
+
+      const res = await cashier.post('/api/settings/reset-dashboard');
+      expect(res.status).toBe(403);
     });
   });
 });

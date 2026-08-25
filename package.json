@@ -1,0 +1,9 @@
+{
+  "name": "hikkaduwa-optical-pos",
+  "private": true,
+  "scripts": {
+    "dev": "cmd /c start \"Server\" cmd /k \"cd /d server && npm run dev\" && cd client && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "dev:server": "cd server && npm run dev"
+  }
+}

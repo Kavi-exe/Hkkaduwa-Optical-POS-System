@@ -141,6 +141,8 @@ export const api = {
   settings: {
     get: () => request<any>('/settings'),
     update: (data: any) => request<any>('/settings', { method: 'PUT', body: data }),
+    resetDashboard: () => request<any>('/settings/reset-dashboard', { method: 'POST' }),
+    resetInvoices: () => request<any>('/settings/reset-invoices', { method: 'POST' }),
   },
   audit: {
     list: (params?: Record<string, string>) => {

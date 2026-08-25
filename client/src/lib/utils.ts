@@ -34,11 +34,11 @@ export function formatDateTime(date: string | Date): string {
 
 export function getStatusColor(status: string): string {
   const colors: Record<string, string> = {
-    available: 'bg-green-100 text-green-800',
-    out_of_stock: 'bg-red-100 text-red-800',
-    completed: 'bg-green-100 text-green-800',
-    refunded: 'bg-yellow-100 text-yellow-800',
-    cancelled: 'bg-gray-100 text-gray-800',
+    available: 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300',
+    out_of_stock: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300',
+    completed: 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300',
+    refunded: 'bg-yellow-100 dark:bg-yellow-900/40 text-yellow-800 dark:text-yellow-300',
+    cancelled: 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200',
   }
-  return colors[status] || 'bg-gray-100 text-gray-800'
+  return colors[status] || 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200'
 }

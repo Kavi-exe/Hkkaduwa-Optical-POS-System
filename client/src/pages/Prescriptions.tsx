@@ -15,8 +15,26 @@ const emptyForm = {
 
 const fmtRx = (value: number | null | undefined): string => (value === null || value === undefined ? '—' : String(value))
 
+const escapeHtml = (value: string | number | null | undefined): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
+const toLocalDate = (value: string | Date | null | undefined): string => {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
 export default function PrescriptionsPage() {
-  const { store } = useAuth()
+  const { user, store } = useAuth()
   const [prescriptions, setPrescriptions] = useState<any[]>([])
   const [customers, setCustomers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -70,7 +88,7 @@ export default function PrescriptionsPage() {
       patientAge: rx.patientAge != null ? rx.patientAge.toString() : '',
       customerId: rx.customerId ? rx.customerId.toString() : '',
       invoiceNumber: rx.invoice?.invoiceNumber || '',
-      date: rx.date ? new Date(rx.date).toISOString().slice(0, 10) : '',
+      date: toLocalDate(rx.date),
       odSphere: rx.odSphere != null ? rx.odSphere.toString() : '',
       odCylinder: rx.odCylinder != null ? rx.odCylinder.toString() : '',
       odAxis: rx.odAxis != null ? rx.odAxis.toString() : '',
@@ -124,6 +142,19 @@ export default function PrescriptionsPage() {
     }
   }
 
+  const detailsText = (details: string | null | undefined): string => {
+    if (!details) return ''
+    try {
+      const parsed = JSON.parse(details)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return Object.entries(parsed).map(([key, value]) => `${key}: ${String(value)}`).join(' · ')
+      }
+      return typeof parsed === 'string' ? parsed : String(parsed)
+    } catch {
+      return details
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.patientName.trim()) {
@@ -144,7 +175,7 @@ export default function PrescriptionsPage() {
         patientAge: form.patientAge !== '' ? Number(form.patientAge) : null,
         customerId: form.customerId !== '' ? Number(form.customerId) : null,
         invoiceId,
-        date: form.date ? new Date(form.date).toISOString() : undefined,
+        date: form.date ? new Date(`${form.date}T00:00:00`).toISOString() : undefined,
         odSphere: form.odSphere !== '' ? Number(form.odSphere) : null,
         odCylinder: form.odCylinder !== '' ? Number(form.odCylinder) : null,
         odAxis: form.odAxis !== '' ? Number(form.odAxis) : null,
@@ -191,17 +222,20 @@ export default function PrescriptionsPage() {
       return
     }
 
-    const storeName = store?.name || 'Hikkaduwa Opticals'
-    const storeAddress = store?.address || ''
-    const storePhone = store?.phone ? `Tel: ${store.phone}` : ''
+    const storeName = escapeHtml(store?.name || 'Hikkaduwa Opticals')
+    const storeAddress = escapeHtml(store?.address || '')
+    const storePhone = store?.phone ? `Tel: ${escapeHtml(store.phone)}` : ''
     const logoUrl = `${window.location.origin}/logo.png`
-    const age = rx.patientAge != null ? ` (${rx.patientAge})` : ''
-    const customerName = rx.customer?.name || ''
+    const age = rx.patientAge != null ? ` (${escapeHtml(rx.patientAge)})` : ''
+    const patientName = escapeHtml(rx.patientName)
+    const customerName = escapeHtml(rx.customer?.name || '')
+    const notes = escapeHtml(rx.notes)
+    const optician = escapeHtml(rx.optician)
 
     printWindow.document.write(`
       <html>
         <head>
-          <title>Prescription - ${rx.patientName}</title>
+          <title>Prescription - ${patientName}</title>
           <style>
             @page { margin: 15mm; }
             body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; color: #111; }
@@ -229,7 +263,7 @@ export default function PrescriptionsPage() {
             ${storePhone ? `<p>${storePhone}</p>` : ''}
           </div>
           <div class="meta">
-            <p><strong>Patient:</strong> ${rx.patientName}${age}</p>
+            <p><strong>Patient:</strong> ${patientName}${age}</p>
             <p><strong>Date:</strong> ${formatDate(rx.date)}</p>
           </div>
           ${customerName ? `<p><strong>Customer:</strong> ${customerName}</p>` : ''}
@@ -241,13 +275,14 @@ export default function PrescriptionsPage() {
             <tr><td class="label">ADD</td><td>${fmtRx(rx.addValue)}</td><td>${fmtRx(rx.addValue)}</td></tr>
             <tr><td class="label">PD (mm)</td><td colspan="2">${fmtRx(rx.pd)}</td></tr>
           </table>
-          ${rx.notes ? `<div class="notes"><strong>Notes:</strong> ${rx.notes}</div>` : ''}
-          ${rx.optician ? `<div class="notes"><strong>Optician:</strong> ${rx.optician}</div>` : ''}
+          ${notes ? `<div class="notes"><strong>Notes:</strong> ${notes}</div>` : ''}
+          ${optician ? `<div class="notes"><strong>Optician:</strong> ${optician}</div>` : ''}
           <div class="sign">
             <p>Optician</p>
             <p>Patient Signature</p>
           </div>
           <div class="footer">This is a computer generated prescription. Please retain for future reference.</div>
+          <script>window.print(); window.onafterprint = () => window.close();</script>
         </body>
       </html>
     `)
@@ -294,7 +329,7 @@ export default function PrescriptionsPage() {
 
       {loading ? (
         <div className="card p-8">
-          {[...Array(5)].map((_, i) => <div key={i} className="h-10 bg-gray-100 rounded-lg mb-3 animate-pulse" />)}
+          {[...Array(5)].map((_, i) => <div key={i} className="h-10 bg-gray-100 dark:bg-gray-800 rounded-lg mb-3 animate-pulse" />)}
         </div>
       ) : prescriptions.length === 0 ? (
         <div className="card p-12 text-center">
@@ -334,7 +369,9 @@ export default function PrescriptionsPage() {
                         <button onClick={() => openView(rx)} title="View prescription & history" className="btn-secondary py-1.5 px-2.5 text-xs"><Eye className="w-3.5 h-3.5" /></button>
                         <button onClick={() => handlePrint(rx)} title="Print prescription" className="btn-secondary py-1.5 px-2.5 text-xs"><Printer className="w-3.5 h-3.5" /></button>
                         <button onClick={() => openEdit(rx)} title="Edit" className="btn-secondary py-1.5 px-2.5 text-xs"><Edit3 className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => handleDelete(rx)} title="Delete" className="btn-danger py-1.5 px-2.5 text-xs"><Trash2 className="w-3.5 h-3.5" /></button>
+                        {user?.role === 'admin' && (
+                          <button onClick={() => handleDelete(rx)} title="Delete" className="btn-danger py-1.5 px-2.5 text-xs"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -475,22 +512,25 @@ export default function PrescriptionsPage() {
               </h3>
               {viewLoading ? (
                 <div className="space-y-2">
-                  {[...Array(2)].map((_, i) => <div key={i} className="h-10 bg-gray-100 rounded-lg animate-pulse" />)}
+                  {[...Array(2)].map((_, i) => <div key={i} className="h-10 bg-gray-100 dark:bg-gray-800 rounded-lg animate-pulse" />)}
                 </div>
               ) : viewHistory.length === 0 ? (
                 <p className="text-sm text-gray-500">No history recorded for this prescription.</p>
               ) : (
                 <div className="border border-gray-200 dark:border-gray-700 rounded-lg divide-y divide-gray-100 dark:divide-gray-800">
-                  {viewHistory.map((log: any) => (
-                    <div key={log.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-block w-2 h-2 rounded-full bg-blue-500" />
-                        <span className="text-gray-700 dark:text-gray-300">{historyLabel(log.action)}</span>
-                        {log.details ? <span className="text-xs text-gray-500 max-w-md truncate">{log.details}</span> : null}
+                  {viewHistory.map((log: any) => {
+                    const detail = detailsText(log.details)
+                    return (
+                      <div key={log.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-block w-2 h-2 rounded-full bg-blue-500" />
+                          <span className="text-gray-700 dark:text-gray-300">{historyLabel(log.action)}</span>
+                          {detail ? <span className="text-xs text-gray-500 max-w-md truncate">{detail}</span> : null}
+                        </div>
+                        <span className="text-xs text-gray-500">{log.user?.fullName || log.user?.username || 'Unknown'} · {new Date(log.createdAt).toLocaleString()}</span>
                       </div>
-                      <span className="text-xs text-gray-500">{log.user?.fullName || log.user?.username || 'Unknown'} · {new Date(log.createdAt).toLocaleString()}</span>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>

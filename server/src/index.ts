@@ -5,7 +5,7 @@ import { env } from './utils/env';
 import { logger } from './utils/logger';
 import { errorHandler, notFoundHandler } from './utils/errors';
 import { requestLogger } from './middleware/requestLogger';
-import { apiRateLimiter, authRateLimiter } from './middleware/rateLimit';
+import { apiRateLimiter } from './middleware/rateLimit';
 import { authRouter } from './routes/auth';
 import { productRouter } from './routes/products';
 import { invoiceRouter } from './routes/invoices';
@@ -48,7 +48,7 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.use('/api/auth', authRateLimiter, authRouter);
+app.use('/api/auth', authRouter);
 app.use('/api', apiRateLimiter);
 
 app.use('/api/products', productRouter);

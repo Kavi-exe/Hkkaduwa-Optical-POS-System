@@ -62,7 +62,7 @@ dashboardRouter.get(
         id: item.productId,
         name: item.product.name,
         image: item.product.image,
-        price: item.product.sellingPrice,
+        price: item.unitPrice,
         itemNumber: item.product.itemNumber,
         quantity: item.quantity,
       })),

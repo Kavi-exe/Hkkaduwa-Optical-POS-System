@@ -104,7 +104,7 @@ export default function POSPage() {
         }
         return prev.map((item) =>
           item.productId === product.id
-            ? { ...item, quantity: item.quantity + 1, totalPrice: (item.quantity + 1) * item.unitPrice - item.discount }
+            ? { ...item, quantity: item.quantity + 1, totalPrice: Math.max(0, (item.quantity + 1) * item.unitPrice - item.discount) }
             : item
         )
       }
@@ -112,7 +112,7 @@ export default function POSPage() {
         toast.error(`${product.name} is out of stock`)
         return prev
       }
-      const unitPrice = product.discountPrice || product.sellingPrice
+      const unitPrice = product.discountPrice ?? product.sellingPrice
       return [
         ...prev,
         {
@@ -141,7 +141,7 @@ export default function POSPage() {
     setCart((prev) =>
       prev.map((item) =>
         item.productId === productId
-          ? { ...item, quantity: newQty, totalPrice: newQty * item.unitPrice - item.discount }
+          ? { ...item, quantity: newQty, totalPrice: Math.max(0, newQty * item.unitPrice - item.discount) }
           : item
       )
     )
@@ -149,11 +149,11 @@ export default function POSPage() {
 
   const updateDiscount = (productId: number, disc: number) => {
     setCart((prev) =>
-      prev.map((item) =>
-        item.productId === productId
-          ? { ...item, discount: disc, totalPrice: item.quantity * item.unitPrice - disc }
-          : item
-      )
+      prev.map((item) => {
+        if (item.productId !== productId) return item
+        const capped = Math.min(Math.max(disc, 0), item.quantity * item.unitPrice)
+        return { ...item, discount: capped, totalPrice: item.quantity * item.unitPrice - capped }
+      })
     )
   }
 
@@ -163,7 +163,8 @@ export default function POSPage() {
 
   const subtotal = cart.reduce((sum, item) => sum + item.totalPrice, 0)
   const tax = store?.taxEnabled ? Math.round(subtotal * ((store.taxRate || 0) / 100) * 100) / 100 : 0
-  const grandTotal = Math.round((subtotal - discount + tax) * 100) / 100
+  const effectiveDiscount = Math.min(Math.max(discount, 0), subtotal)
+  const grandTotal = Math.round((subtotal - effectiveDiscount + tax) * 100) / 100
   const change = cashReceived ? parseFloat(cashReceived || '0') - grandTotal : 0
 
   const handleNewInvoice = () => {
@@ -192,7 +193,7 @@ export default function POSPage() {
           quantity: item.quantity,
           discount: item.discount,
         })),
-        discount,
+        discount: effectiveDiscount,
         cashReceived: cashReceived ? parseFloat(cashReceived) : null,
         paymentMethod,
       })
@@ -230,7 +231,7 @@ export default function POSPage() {
           totalPrice: item.totalPrice,
         })),
         subtotal,
-        discount,
+        discount: effectiveDiscount,
         tax,
         grandTotal,
         customerName: customerName || undefined,
@@ -308,7 +309,7 @@ export default function POSPage() {
                 <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{product.name}</p>
                 <p className="text-xs text-gray-500 truncate">{product.itemNumber}</p>
                 <div className="flex items-center justify-between mt-1">
-                  <span className="text-sm font-bold text-primary-600">{formatCurrency(product.discountPrice || product.sellingPrice)}</span>
+                  <span className="text-sm font-bold text-primary-600">{formatCurrency(product.discountPrice ?? product.sellingPrice)}</span>
                   <span className={`text-xs ${product.stockQuantity <= product.reorderLevel ? 'text-red-500' : 'text-gray-500'}`}>
                     {product.stockQuantity} left
                   </span>
@@ -338,10 +339,10 @@ export default function POSPage() {
               <span className="text-xs bg-primary-50 text-primary-600 px-2 py-0.5 rounded-full">{cart.length} items</span>
             </div>
             <div className="flex gap-1">
-              <button onClick={() => setShowHeld(true)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500" title="Resume Held (F8)">
+              <button onClick={() => setShowHeld(true)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 text-gray-500" title="Resume Held (F8)">
                 <Play className="w-4 h-4" />
               </button>
-              <button onClick={handleNewInvoice} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500" title="New Invoice (F2)">
+              <button onClick={handleNewInvoice} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 text-gray-500" title="New Invoice (F2)">
                 <RotateCcw className="w-4 h-4" />
               </button>
             </div>
@@ -505,7 +506,7 @@ export default function POSPage() {
       {/* Receipt Modal */}
       {showReceipt && lastInvoice && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-[90vh] overflow-y-auto">
             <ReceiptTemplate invoice={lastInvoice} user={user} onClose={() => setShowReceipt(false)} />
           </div>
         </div>

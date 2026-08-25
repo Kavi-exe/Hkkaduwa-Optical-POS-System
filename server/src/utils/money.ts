@@ -4,16 +4,3 @@
 export function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
-
-export function isInvalidMoney(value: unknown): boolean {
-  return (
-    typeof value !== 'number' ||
-    Number.isNaN(value) ||
-    !Number.isFinite(value) ||
-    value < 0
-  );
-}
-
-export function toMoney(value: unknown): number {
-  return round2(Number(value) || 0);
-}

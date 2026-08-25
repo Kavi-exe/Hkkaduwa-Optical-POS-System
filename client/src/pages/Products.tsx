@@ -165,10 +165,10 @@ export default function ProductsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {[...Array(8)].map((_, i) => (
             <div key={i} className="card p-4 animate-pulse">
-              <div className="w-full h-40 bg-gray-200 rounded-lg mb-3" />
-              <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
-              <div className="h-3 bg-gray-200 rounded w-1/2 mb-2" />
-              <div className="h-4 bg-gray-200 rounded w-1/3" />
+              <div className="w-full h-40 bg-gray-200 dark:bg-gray-800 rounded-lg mb-3" />
+              <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-3/4 mb-2" />
+              <div className="h-3 bg-gray-200 dark:bg-gray-800 rounded w-1/2 mb-2" />
+              <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/3" />
             </div>
           ))}
         </div>
@@ -201,8 +201,8 @@ export default function ProductsPage() {
                   <p className="text-xs text-gray-500 mb-2">{product.category}</p>
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-lg font-bold text-primary-600">{formatCurrency(product.sellingPrice)}</p>
-                      {product.discountPrice && <p className="text-xs text-gray-400 line-through">{formatCurrency(product.discountPrice)}</p>}
+                      <p className="text-lg font-bold text-primary-600">{formatCurrency(product.discountPrice ?? product.sellingPrice)}</p>
+                      {product.discountPrice && <p className="text-xs text-gray-400 line-through">{formatCurrency(product.sellingPrice)}</p>}
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-medium">{product.stockQuantity}</p>
@@ -297,7 +297,7 @@ export default function ProductsPage() {
                   }} />
                 </label>
                 {(imagePreview || editProduct?.image) && (
-                  <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-gray-100">
+                  <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
                     <img src={imagePreview || editProduct?.image} alt="Preview" className="w-full h-full object-cover" />
                   </div>
                 )}

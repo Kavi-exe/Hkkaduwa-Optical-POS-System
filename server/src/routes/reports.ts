@@ -101,24 +101,42 @@ reportRouter.get(
       where: {
         invoice: { storeId: req.user!.storeId, createdAt: { gte: start, lte: end }, status: STATUS_COMPLETED },
       },
-      include: { product: { select: { costPrice: true, name: true } } },
+      include: {
+        product: { select: { costPrice: true, name: true } },
+        invoice: { select: { discount: true } },
+      },
     });
 
     let totalRevenue = 0;
     let totalCost = 0;
     const productProfits: Record<number, { name: string; revenue: number; cost: number; profit: number; quantity: number }> = {};
 
+    // Group items per invoice so the invoice-level discount can be apportioned
+    // across the items it belongs to.
+    const byInvoice = new Map<number, (typeof items)[number][]>();
     for (const item of items) {
-      const revenue = item.totalPrice;
-      const cost = item.product.costPrice * item.quantity;
-      totalRevenue = round2(totalRevenue + revenue);
-      totalCost = round2(totalCost + cost);
+      const group = byInvoice.get(item.invoiceId);
+      if (group) group.push(item);
+      else byInvoice.set(item.invoiceId, [item]);
+    }
 
-      const entry = (productProfits[item.productId] ??= { name: item.product.name, revenue: 0, cost: 0, profit: 0, quantity: 0 });
-      entry.revenue = round2(entry.revenue + revenue);
-      entry.cost = round2(entry.cost + cost);
-      entry.quantity += item.quantity;
-      entry.profit = round2(entry.profit + (revenue - cost));
+    for (const group of byInvoice.values()) {
+      const invoiceDiscount = group[0].invoice.discount;
+      const lineTotal = group.reduce((s, i) => s + i.totalPrice, 0);
+
+      for (const item of group) {
+        const share = lineTotal > 0 ? round2((item.totalPrice / lineTotal) * invoiceDiscount) : 0;
+        const revenue = round2(item.totalPrice - share);
+        const cost = item.product.costPrice * item.quantity;
+        totalRevenue = round2(totalRevenue + revenue);
+        totalCost = round2(totalCost + cost);
+
+        const entry = (productProfits[item.productId] ??= { name: item.product.name, revenue: 0, cost: 0, profit: 0, quantity: 0 });
+        entry.revenue = round2(entry.revenue + revenue);
+        entry.cost = round2(entry.cost + cost);
+        entry.quantity += item.quantity;
+        entry.profit = round2(entry.profit + (revenue - cost));
+      }
     }
 
     const totalProfit = round2(totalRevenue - totalCost);

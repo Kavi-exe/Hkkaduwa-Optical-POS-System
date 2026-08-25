@@ -206,7 +206,7 @@ productRouter.put(
           data: {
             storeId,
             productId: product.id,
-            type: delta > 0 ? 'stock_adjust' : 'stock_adjust',
+            type: delta > 0 ? 'stock_in' : 'stock_adjust',
             quantity: delta,
             reference: 'manual',
             notes: 'Stock adjusted during product update',

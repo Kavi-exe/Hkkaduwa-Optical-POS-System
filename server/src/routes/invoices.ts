@@ -118,58 +118,60 @@ invoiceRouter.post(
       if (!customer) throw new ApiError(400, 'Selected customer not found in this store.');
     }
 
-    // Prices are computed server-side from the catalog — never trust the client.
-    const products = await prisma.product.findMany({
-      where: { id: { in: items.map((i: { productId: number }) => i.productId) }, storeId },
-    });
-    const productMap = new Map(products.map((p) => [p.id, p]));
-
-    let subtotal = 0;
-    let itemDiscountTotal = 0;
-    const invoiceItemsData: Array<{
-      productId: number;
-      productName: string;
-      quantity: number;
-      unitPrice: number;
-      discount: number;
-      totalPrice: number;
-    }> = [];
-
-    for (const item of items as Array<{ productId: number; quantity: number; discount: number }>) {
-      const product = productMap.get(item.productId);
-      if (!product) throw new ApiError(400, `Product ID ${item.productId} does not exist in this store.`);
-      if (product.stockQuantity < item.quantity) {
-        throw new ApiError(
-          400,
-          `Insufficient stock for ${product.name}. Available: ${product.stockQuantity}, requested: ${item.quantity}.`
-        );
-      }
-
-      const unitPrice = product.discountPrice ?? product.sellingPrice;
-      const itemDiscount = round2(Math.min(item.discount, unitPrice * item.quantity));
-      const totalPrice = round2(unitPrice * item.quantity - itemDiscount);
-
-      subtotal = round2(subtotal + totalPrice);
-      itemDiscountTotal = round2(itemDiscountTotal + itemDiscount);
-
-      invoiceItemsData.push({
-        productId: product.id,
-        productName: product.name,
-        quantity: item.quantity,
-        unitPrice,
-        discount: itemDiscount,
-        totalPrice,
-      });
-    }
-
-    const tax = store.taxEnabled ? round2((subtotal * store.taxRate) / 100) : 0;
-    const grandTotal = round2(subtotal - discount + tax);
-
     // Resolve or create the walk-in customer inside the transaction.
     let finalCustomerId: number | null = customerId ?? null;
 
     const invoice = await prisma.$transaction(
       async (tx) => {
+        // Prices, stock checks and decrements all happen inside the
+        // transaction so two concurrent requests cannot oversell.
+        const products = await tx.product.findMany({
+          where: { id: { in: items.map((i: { productId: number }) => i.productId) }, storeId },
+        });
+        const productMap = new Map(products.map((p) => [p.id, p]));
+
+        let subtotal = 0;
+        let itemDiscountTotal = 0;
+        const invoiceItemsData: Array<{
+          productId: number;
+          productName: string;
+          quantity: number;
+          unitPrice: number;
+          discount: number;
+          totalPrice: number;
+        }> = [];
+
+        for (const item of items as Array<{ productId: number; quantity: number; discount: number }>) {
+          const product = productMap.get(item.productId);
+          if (!product) throw new ApiError(400, `Product ID ${item.productId} does not exist in this store.`);
+          if (product.stockQuantity < item.quantity) {
+            throw new ApiError(
+              400,
+              `Insufficient stock for ${product.name}. Available: ${product.stockQuantity}, requested: ${item.quantity}.`
+            );
+          }
+
+          const unitPrice = product.discountPrice ?? product.sellingPrice;
+          const itemDiscount = round2(Math.min(item.discount, unitPrice * item.quantity));
+          const totalPrice = round2(unitPrice * item.quantity - itemDiscount);
+
+          subtotal = round2(subtotal + totalPrice);
+          itemDiscountTotal = round2(itemDiscountTotal + itemDiscount);
+
+          invoiceItemsData.push({
+            productId: product.id,
+            productName: product.name,
+            quantity: item.quantity,
+            unitPrice,
+            discount: itemDiscount,
+            totalPrice,
+          });
+        }
+
+        const invoiceDiscount = round2(Math.min(Math.max(discount, 0), subtotal));
+        const tax = store.taxEnabled ? round2((subtotal * store.taxRate) / 100) : 0;
+        const grandTotal = round2(subtotal - invoiceDiscount + tax);
+
         const invoiceNumber = await generateInvoiceNumber(tx, storeId);
 
         if (customerName && !finalCustomerId) {
@@ -184,7 +186,7 @@ invoiceRouter.post(
             userId: req.user!.id,
             customerId: finalCustomerId,
             subtotal,
-            discount,
+            discount: invoiceDiscount,
             itemDiscount: itemDiscountTotal,
             tax,
             grandTotal,
@@ -239,7 +241,7 @@ invoiceRouter.post(
       action: 'invoice.create',
       entityType: 'invoice',
       entityId: invoice.id,
-      details: { invoiceNumber: invoice.invoiceNumber, grandTotal },
+      details: { invoiceNumber: invoice.invoiceNumber, grandTotal: invoice.grandTotal },
     });
 
     const result = await prisma.invoice.findUnique({
@@ -336,6 +338,7 @@ invoiceRouter.delete(
           await syncProductStatus(tx, item.productId);
         }
       }
+      await tx.inventoryTransaction.deleteMany({ where: { storeId, reference: invoice.invoiceNumber } });
       await tx.revenueLog.deleteMany({ where: { invoiceId: id } });
       await tx.invoice.delete({ where: { id } });
     });

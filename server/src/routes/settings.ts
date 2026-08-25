@@ -76,3 +76,50 @@ settingsRouter.put(
     res.json(publicSettings(store));
   })
 );
+
+/** Permanently delete a store's sales history: invoices (cascading their
+ *  items), revenue logs and sale/refund inventory transactions, then reset
+ *  the daily invoice counters so numbering restarts at 0001.
+ *  Stock quantities are intentionally left untouched — treat this as a
+ *  clean start / stock take. Prescriptions, customers and products are kept. */
+async function resetSalesData(storeId: number) {
+  return prisma.$transaction(async (tx) => {
+    const deleted = {
+      invoices: await tx.invoice.count({ where: { storeId } }),
+      items: await tx.invoiceItem.count({ where: { invoice: { storeId } } }),
+      revenueLogs: await tx.revenueLog.count({ where: { storeId } }),
+      inventoryTransactions: await tx.inventoryTransaction.count({
+        where: { storeId, type: { in: ['sale', 'refund'] } },
+      }),
+    };
+
+    await tx.inventoryTransaction.deleteMany({ where: { storeId, type: { in: ['sale', 'refund'] } } });
+    await tx.revenueLog.deleteMany({ where: { storeId } });
+    await tx.invoice.deleteMany({ where: { storeId } });
+    await tx.sequence.deleteMany({ where: { storeId, name: { startsWith: 'INV-' } } });
+
+    return deleted;
+  });
+}
+
+settingsRouter.post(
+  '/reset-dashboard',
+  authorize('admin'),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const storeId = req.user!.storeId;
+    const deleted = await resetSalesData(storeId);
+    await logAudit({ storeId, userId: req.user!.id, action: 'dashboard.reset', entityType: 'store', entityId: storeId, details: deleted });
+    res.json({ message: 'Dashboard reset. All sales analytics cleared.', deleted });
+  })
+);
+
+settingsRouter.post(
+  '/reset-invoices',
+  authorize('admin'),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const storeId = req.user!.storeId;
+    const deleted = await resetSalesData(storeId);
+    await logAudit({ storeId, userId: req.user!.id, action: 'invoice.history.reset', entityType: 'store', entityId: storeId, details: deleted });
+    res.json({ message: 'Invoice history reset.', deleted });
+  })
+);

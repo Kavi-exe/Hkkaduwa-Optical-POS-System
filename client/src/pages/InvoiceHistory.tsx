@@ -98,7 +98,6 @@ export default function InvoiceHistory() {
           discount: item.discount,
         })),
         discount: original.discount,
-        tax: original.tax,
         paymentMethod: original.paymentMethod,
       })
       toast.success('Invoice duplicated')
@@ -160,7 +159,7 @@ export default function InvoiceHistory() {
 
       {loading ? (
         <div className="space-y-3">{[...Array(5)].map((_, i) => (
-          <div key={i} className="card p-6 animate-pulse"><div className="h-4 bg-gray-200 rounded w-3/4 mb-2" /><div className="h-3 bg-gray-200 rounded w-1/2" /></div>
+          <div key={i} className="card p-6 animate-pulse"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-3/4 mb-2" /><div className="h-3 bg-gray-200 dark:bg-gray-800 rounded w-1/2" /></div>
         ))}</div>
       ) : invoices.length === 0 ? (
         <div className="card p-12 text-center">
@@ -191,10 +190,10 @@ export default function InvoiceHistory() {
                       {invoice.discount > 0 && <p className="text-xs text-green-600">-{formatCurrency(invoice.discount)} discount</p>}
                     </div>
                     <div className="flex gap-1">
-                      <button onClick={() => viewInvoice(invoice)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500" title="View"><Eye className="w-4 h-4" /></button>
-                      <button onClick={() => duplicateInvoice(invoice)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500" title="Duplicate"><Copy className="w-4 h-4" /></button>
+                      <button onClick={() => viewInvoice(invoice)} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 text-gray-500" title="View"><Eye className="w-4 h-4" /></button>
+                      <button onClick={() => duplicateInvoice(invoice)} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 text-gray-500" title="Duplicate"><Copy className="w-4 h-4" /></button>
                       {invoice.status === 'completed' && (
-                        <button onClick={() => refundInvoice(invoice.id)} className="p-2 rounded-lg hover:bg-gray-100 text-amber-600" title="Refund">
+                        <button onClick={() => refundInvoice(invoice.id)} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 text-amber-600" title="Refund">
                           <RotateCcw className="w-4 h-4" />
                         </button>
                       )}
@@ -217,7 +216,7 @@ export default function InvoiceHistory() {
 
       {showReceipt && selectedInvoice && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-[90vh] overflow-y-auto">
             <ReceiptTemplate invoice={selectedInvoice} user={user} onClose={() => { setShowReceipt(false); setSelectedInvoice(null) }} />
           </div>
         </div>

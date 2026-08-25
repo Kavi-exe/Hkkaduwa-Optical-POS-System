@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import prisma from '../utils/prisma';
 import { env } from '../utils/env';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { authRateLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { asyncHandler, ApiError } from '../utils/errors';
 import { changePasswordSchema, loginSchema, registerSchema } from '../utils/schemas';
@@ -34,6 +35,7 @@ function publicUser(user: { id: number; username: string; fullName: string; emai
 /** Self-serve onboarding: creates a new store + its admin user. */
 authRouter.post(
   '/register',
+  authRateLimiter,
   validate(registerSchema),
   asyncHandler(async (req, res: Response) => {
     const { storeName, fullName, username, password, email } = req.body;
@@ -106,6 +108,7 @@ authRouter.post(
 
 authRouter.post(
   '/login',
+  authRateLimiter,
   validate(loginSchema),
   asyncHandler(async (req, res: Response) => {
     const { username, password } = req.body;

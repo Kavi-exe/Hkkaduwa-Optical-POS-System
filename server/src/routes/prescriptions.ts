@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import prisma from '../utils/prisma';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { asyncHandler, ApiError } from '../utils/errors';
 import { parsePagination, paginationMeta } from '../utils/pagination';
@@ -11,6 +11,12 @@ import { logAudit } from '../middleware/audit';
 export const prescriptionRouter = Router();
 
 prescriptionRouter.use(authenticate);
+
+function parseId(value: string): number {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) throw new ApiError(404, 'Prescription not found');
+  return id;
+}
 
 async function assertOwnedIds(storeId: number, data: { customerId?: number | null; invoiceId?: number | null }) {
   if (data.customerId) {
@@ -71,8 +77,14 @@ prescriptionRouter.get(
 prescriptionRouter.get(
   '/:id/history',
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const id = parseInt(req.params.id, 10);
-    const prescription = await prisma.prescription.findFirst({ where: { id, storeId: req.user!.storeId } });
+    const id = parseId(req.params.id);
+    const prescription = await prisma.prescription.findFirst({
+      where: { id, storeId: req.user!.storeId },
+      include: {
+        customer: { select: { id: true, name: true, phone: true } },
+        invoice: { select: { id: true, invoiceNumber: true } },
+      },
+    });
     if (!prescription) throw new ApiError(404, 'Prescription not found');
 
     const history = await prisma.auditLog.findMany({
@@ -88,7 +100,7 @@ prescriptionRouter.get(
 prescriptionRouter.get(
   '/:id',
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const id = parseInt(req.params.id, 10);
+    const id = parseId(req.params.id);
     const prescription = await prisma.prescription.findFirst({
       where: { id, storeId: req.user!.storeId },
       include: {
@@ -144,7 +156,7 @@ prescriptionRouter.put(
   '/:id',
   validate(updatePrescriptionSchema),
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const id = parseInt(req.params.id, 10);
+    const id = parseId(req.params.id);
     const storeId = req.user!.storeId;
     const data = req.body;
 
@@ -181,8 +193,9 @@ prescriptionRouter.put(
 
 prescriptionRouter.delete(
   '/:id',
+  authorize('admin'),
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const id = parseInt(req.params.id, 10);
+    const id = parseId(req.params.id);
     const storeId = req.user!.storeId;
 
     const existing = await prisma.prescription.findFirst({ where: { id, storeId } });

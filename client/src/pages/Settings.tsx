@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/modal'
 import { Badge } from '@/components/ui/badge'
 import { formatDateTime } from '@/lib/utils'
 import {
-  Key, Users, Store, Shield, Plus, Edit3, Trash2, X, Save, Download, History,
+  Key, Users, Store, Shield, Plus, Edit3, Trash2, X, Save, Download, History, AlertTriangle,
 } from 'lucide-react'
 import type { AuditLog } from '@/types'
 
@@ -33,6 +33,11 @@ export default function Settings() {
   // Audit log
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [logsLoading, setLogsLoading] = useState(false)
+
+  // Danger zone (destructive resets)
+  const [dangerAction, setDangerAction] = useState<null | 'dashboard' | 'invoices'>(null)
+  const [dangerText, setDangerText] = useState('')
+  const [dangerLoading, setDangerLoading] = useState(false)
 
   useEffect(() => {
     if (tab === 'users' && user?.role === 'admin') loadUsers()
@@ -100,7 +105,13 @@ export default function Settings() {
 
   const handleBackup = async () => {
     try {
-      const res = await fetch('/api/backup', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
+      const token = localStorage.getItem('token')
+      const res = await fetch('/api/backup', { headers: { Authorization: `Bearer ${token}` } })
+      if (res.status === 401) {
+        localStorage.removeItem('token')
+        window.dispatchEvent(new Event('auth:unauthorized'))
+        return
+      }
       if (!res.ok) throw new Error('Backup failed')
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
@@ -112,6 +123,30 @@ export default function Settings() {
       toast.success('Backup downloaded')
     } catch (err: any) {
       toast.error(err.message || 'Failed to create backup')
+    }
+  }
+
+  const handleDangerConfirm = async () => {
+    if (!dangerAction) return
+    if (dangerText !== 'RESET') {
+      toast.error('Type RESET to confirm')
+      return
+    }
+    setDangerLoading(true)
+    try {
+      if (dangerAction === 'dashboard') {
+        const res = await api.settings.resetDashboard()
+        toast.success(res.message || 'Dashboard reset')
+      } else {
+        const res = await api.settings.resetInvoices()
+        toast.success(res.message || 'Invoice history reset')
+      }
+      setDangerAction(null)
+      setDangerText('')
+    } catch (err: any) {
+      toast.error(err.message || 'Reset failed')
+    } finally {
+      setDangerLoading(false)
     }
   }
 
@@ -199,7 +234,7 @@ export default function Settings() {
         {visibleTabs.map((t) => {
           const Icon = t.icon
           return (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`px-4 py-2 text-sm font-medium rounded-lg ${tab === t.id ? 'bg-primary-50 text-primary-700' : 'text-gray-500 hover:text-gray-700'}`}>
+            <button key={t.id} onClick={() => setTab(t.id)} className={`px-4 py-2 text-sm font-medium rounded-lg ${tab === t.id ? 'bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}>
               <Icon className="w-4 h-4 inline mr-1.5" />{t.label}
             </button>
           )
@@ -232,7 +267,8 @@ export default function Settings() {
       )}
 
       {tab === 'store' && (
-        <div className="max-w-2xl grid gap-4 lg:grid-cols-2">
+        <div className="max-w-3xl space-y-6">
+          <div className="grid gap-4 lg:grid-cols-2">
           <div className="card p-6">
             <h3 className="font-semibold text-gray-900 dark:text-gray-800 mb-4">Store Information</h3>
             {settingsLoading ? (
@@ -318,6 +354,28 @@ export default function Settings() {
             </div>
           </div>
         </div>
+
+          <div className="card p-6 border border-red-200 dark:border-red-900">
+            <h3 className="font-semibold text-red-600 dark:text-red-400 mb-1">Danger Zone</h3>
+            <p className="text-sm text-gray-500 mb-4">Permanently delete sales data. These actions cannot be undone.</p>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-100 dark:border-gray-800 p-3">
+                <div>
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-200">Reset Dashboard</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Clears all sales analytics — stats, charts, recent sales and best sellers.</p>
+                </div>
+                <button type="button" onClick={() => setDangerAction('dashboard')} className="btn-danger shrink-0">Reset</button>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-100 dark:border-gray-800 p-3">
+                <div>
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-200">Reset Invoice History</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Deletes all invoices, revenue logs and sale records.</p>
+                </div>
+                <button type="button" onClick={() => setDangerAction('invoices')} className="btn-danger shrink-0">Reset</button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {tab === 'users' && (
@@ -343,8 +401,8 @@ export default function Settings() {
                   <Badge variant={u.isActive ? 'success' : 'danger'}>{u.isActive ? 'Active' : 'Inactive'}</Badge>
                   {user?.id !== u.id && (
                     <>
-                      <button onClick={() => { setEditUser(u); setShowUserModal(true) }} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500"><Edit3 className="w-4 h-4" /></button>
-                      <button onClick={() => handleDeleteUser(u.id)} className="p-2 rounded-lg hover:bg-gray-100 text-red-500"><Trash2 className="w-4 h-4" /></button>
+                      <button onClick={() => { setEditUser(u); setShowUserModal(true) }} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 text-gray-500"><Edit3 className="w-4 h-4" /></button>
+                      <button onClick={() => handleDeleteUser(u.id)} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 text-red-500"><Trash2 className="w-4 h-4" /></button>
                     </>
                   )}
                 </div>
@@ -446,6 +504,46 @@ export default function Settings() {
             <button type="submit" className="btn-primary">{editUser ? 'Update User' : 'Create User'}</button>
           </div>
         </form>
+      </Modal>
+
+      <Modal open={dangerAction !== null} onClose={() => { setDangerAction(null); setDangerText('') }} title="Confirm Reset" size="sm">
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-lg bg-red-50 dark:bg-red-950/40 p-4">
+            <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+            <div className="text-sm text-gray-700 dark:text-gray-300">
+              {dangerAction === 'dashboard' ? (
+                <p>This will permanently delete <strong>all sales analytics</strong> — dashboard stats, charts, recent sales and best sellers — and restart invoice numbering.</p>
+              ) : (
+                <p>This will permanently delete <strong>all invoices</strong>, revenue logs and sale records, and restart invoice numbering.</p>
+              )}
+              <p className="mt-2 text-gray-500">Product stock will <strong>not</strong> be changed. This cannot be undone.</p>
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Type <span className="font-bold text-red-600">RESET</span> to confirm
+            </label>
+            <input
+              type="text"
+              value={dangerText}
+              onChange={(e) => setDangerText(e.target.value)}
+              className="input-field"
+              placeholder="RESET"
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+            <button type="button" onClick={() => { setDangerAction(null); setDangerText('') }} className="btn-secondary">Cancel</button>
+            <button
+              type="button"
+              onClick={handleDangerConfirm}
+              disabled={dangerLoading || dangerText !== 'RESET'}
+              className="btn-danger"
+            >
+              {dangerLoading ? 'Resetting...' : 'Reset'}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   )
